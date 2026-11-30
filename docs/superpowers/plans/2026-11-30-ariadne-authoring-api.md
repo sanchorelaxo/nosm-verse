@@ -373,6 +373,19 @@ class MapAuthoringControllerTest {
            .andExpect(jsonPath("$.status", is("DRAFT")));
     }
 
+    @Test void the_list_shows_live_maps_and_archive_removes_one() throws Exception {
+        mvc.perform(post("/api/authoring/maps").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Chest pain 101\"}"));
+        mvc.perform(get("/api/authoring/maps"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$[?(@.slug=='chest-pain-101')]", hasSize(1)));
+        mvc.perform(post("/api/authoring/maps/chest-pain-101/archive"))
+           .andExpect(status().isOk());
+        mvc.perform(get("/api/authoring/maps"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$[?(@.slug=='chest-pain-101')]", hasSize(0)));
+    }
+
     @Test void an_unknown_map_is_a_404() throws Exception {
         mvc.perform(get("/api/authoring/maps/nope"))
            .andExpect(status().isNotFound())
