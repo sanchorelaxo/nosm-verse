@@ -90,7 +90,7 @@ Feature: Instance settings
 
   Scenario: Unknown keys are refused
     When I post "gNotAKey" with value "1"
-    Then the response status is 422
+    Then the response status is 404
     And the error says the key is not a known setting
 
   Scenario: The session lifetime change affects new sessions only
