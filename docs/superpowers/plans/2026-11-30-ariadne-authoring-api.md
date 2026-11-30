@@ -157,9 +157,9 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LslUrlEscapeTest {
-    @Test void an_unreserved_word_is_not_escaped() {
+    @Test void only_ascii_alphanumerics_survive_unescaped() {
         assertThat(LslUrlEscape.escaped("Arrival")).isEqualTo("Arrival");
-        assertThat(LslUrlEscape.escaped("a-1_b.c~d")).isEqualTo("a-1_b.c~d");
+        assertThat(LslUrlEscape.escaped("a-1_b.c~d")).isEqualTo("a%2D1%5Fb%2Ec%7Ed");
     }
     @Test void a_space_becomes_percent_twenty_and_an_ampersand_percent_two_six() {
         assertThat(LslUrlEscape.escaped("Mr Bell")).isEqualTo("Mr%20Bell");
@@ -182,7 +182,7 @@ class LslUrlEscapeTest {
 Run: `mvn -B -o -Dtest=SlugTest,LslUrlEscapeTest test`
 Expected: `cannot find symbol` for `Slug` and `LslUrlEscape`.
 
-- [ ] **Step 3: Implement both** `Slug.of` lowercases, replaces every character outside `[a-z0-9]` with `-`, collapses runs, and trims leading and trailing `-`. `LslUrlEscape.escaped` walks the string, keeps `A-Z a-z 0-9 - _ . ~`, and emits `%` plus the uppercase two-digit hex of each UTF-8 byte otherwise; `escapedLength` is `escaped(s).length()`; `fits67` compares against 67. Both are static, final classes with a private constructor.
+- [ ] **Step 3: Implement both** `Slug.of` lowercases, replaces every character outside `[a-z0-9]` with `-`, collapses runs, and trims leading and trailing `-`. `LslUrlEscape.escaped` walks the string, keeps only `A-Z a-z 0-9`, and emits `%` plus the uppercase two-digit hex of each UTF-8 byte otherwise (this matches `llEscapeURL` exactly: "the function will escape any character not in `[a-zA-Z0-9]`", so `-`, `_`, `.` and `~` are escaped too, unlike RFC 3986); `escapedLength` is `escaped(s).length()`; `fits67` compares against 67. Both are static, final classes with a private constructor.
 
 - [ ] **Step 4: Run it**
 
