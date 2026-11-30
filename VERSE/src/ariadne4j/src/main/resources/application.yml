@@ -34,3 +34,5 @@ ariadne:
   session:
     ttl-hours: 1
     max-concurrent: 1000
+  settings:
+    file: ${ARIADNE_SETTINGS_FILE:data/settings.json}
