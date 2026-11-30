@@ -26,44 +26,6 @@ public class NodeController {
     private NodeService nodeService;
 
     /**
-     * Get a node with all questions and Ariadne assets
-     * 
-     * @param nodeId the node ID
-     * @param sessionId the session ID
-     * @return XML response with node data
-     */
-    @GetMapping("/{nodeId}")
-    public ResponseEntity<String> getNode(
-            @PathVariable int nodeId,
-            @RequestParam(required = false, defaultValue = "anonymous") String sessionId) {
-        
-        logger.debug("Retrieving node {} for session {}", nodeId, sessionId);
-        
-        try {
-            Document nodeDoc = nodeService.getNodeWithAssets(nodeId);
-            if (nodeDoc == null) {
-                logger.warn("Node {} not found", nodeId);
-                return ResponseEntity.notFound().build();
-            }
-            
-            String xml = nodeService.buildNodeXML(nodeDoc, sessionId);
-            
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_XML);
-            
-            logger.debug("Returning node {} XML (length: {})", nodeId, xml.length());
-            return ResponseEntity.ok()
-                .headers(headers)
-                .body(xml);
-                
-        } catch (Exception e) {
-            logger.error("Error retrieving node {}: {}", nodeId, e.getMessage(), e);
-            return ResponseEntity.status(500).body(
-                "<?xml version=\"1.0\"?><error>Failed to retrieve node</error>");
-        }
-    }
-
-    /**
      * Submit an answer to a question and get the next node
      * 
      * @param nodeId the current node ID

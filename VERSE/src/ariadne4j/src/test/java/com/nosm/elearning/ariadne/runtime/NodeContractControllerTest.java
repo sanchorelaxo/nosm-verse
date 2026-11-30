@@ -49,4 +49,13 @@ class NodeContractControllerTest {
            .andExpect(status().isOk())
            .andExpect(content().string(org.hamcrest.Matchers.containsString("count=\"3\" max=\"7\"")));
     }
+
+    @Test
+    void the_legacy_path_serves_the_same_body_as_the_map_scoped_path() throws Exception {
+        String scoped = mvc.perform(get("/api/map/chest-pain-101/node/12").param("sessionId", "9f2c41"))
+                           .andReturn().getResponse().getContentAsString();
+        String legacy = mvc.perform(get("/api/node/12").param("sessionId", "9f2c41"))
+                           .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(legacy).isEqualTo(scoped);
+    }
 }

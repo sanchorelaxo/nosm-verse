@@ -47,6 +47,23 @@ public class NodeContractController {
                 .body(writer.toXml(view.get(), sessionId, max));
     }
 
+    /**
+     * The legacy route the in-world controller still calls. It resolves the
+     * catalog's current map and serves a byte-identical body to the scoped
+     * route; with no current map it is a 409 conflict, not a 404.
+     */
+    @GetMapping(value = "/api/node/{nodeId}", produces = XML)
+    public ResponseEntity<String> legacyNode(@PathVariable int nodeId,
+            @RequestParam(required = false, defaultValue = "anonymous") String sessionId) {
+        Optional<String> slug = library.currentMapSlug();
+        if (slug.isEmpty()) {
+            return ResponseEntity.status(409)
+                    .contentType(MediaType.parseMediaType(XML))
+                    .body(NodeXmlWriter.error(409, "no current map"));
+        }
+        return node(slug.get(), nodeId, sessionId);
+    }
+
     private ResponseEntity<String> notFound(String text) {
         return ResponseEntity.status(404)
                 .contentType(MediaType.parseMediaType(XML))

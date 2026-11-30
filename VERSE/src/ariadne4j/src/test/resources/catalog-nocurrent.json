@@ -1,0 +1,24 @@
+{
+  "current": null,
+  "maps": {
+    "chest-pain-101": {
+      "nodes": {
+        "12": {
+          "label": "Chest pain",
+          "title": "Mr Bell",
+          "content": "Mr Bell is pale and sweating.",
+          "terminal": false,
+          "links": [
+            {"id": 57, "ref": 13, "label": "Ask about radiation"},
+            {"id": 58, "ref": 14, "label": "Start oxygen"},
+            {"id": 61, "ref": 15, "label": "Order ECG"}
+          ],
+          "assets": [
+            {"id": 1, "type": "SLAnimation", "name": "clutch_chest",
+             "value": "http://example.org/sl/chest.bvh", "target": "a1b2c3d4"}
+          ]
+        }
+      }
+    }
+  }
+}
