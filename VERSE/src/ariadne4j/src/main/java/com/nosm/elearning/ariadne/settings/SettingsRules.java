@@ -1,0 +1,89 @@
+package com.nosm.elearning.ariadne.settings;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Validation for the keys slice 1 owns. A pure function: no Spring, no I/O.
+ * Each refusal is one complete sentence the settings page can show and the HTTP
+ * layer can return unchanged. Keys the rules do not own pass through untouched.
+ */
+public final class SettingsRules {
+
+    private static final String MODE = "textImageMode must be off, auto or always";
+    private static final String WIDTH = "textImageWidth must be 512, 1024 or 2048";
+    private static final String SCALE = "textImageScale must be small, medium or large";
+    private static final String SECONDS = "textImageSeconds must be between 3 and 30";
+    private static final String ABSOLUTE = "mediaBaseUrl must be an absolute http or https URL";
+    private static final String NO_SLASH = "mediaBaseUrl must not end with a slash";
+
+    private SettingsRules() {
+    }
+
+    public static Optional<String> errorFor(String key, String value) {
+        switch (key) {
+            case "textImageMode":
+                return member(value, List.of("off", "auto", "always"), MODE);
+            case "textImageWidth":
+                return member(value, List.of("512", "1024", "2048"), WIDTH);
+            case "textImageScale":
+                return member(value, List.of("small", "medium", "large"), SCALE);
+            case "textImageSeconds":
+                return seconds(value);
+            case "mediaBaseUrl":
+                return mediaBaseUrl(value);
+            default:
+                return Optional.empty();
+        }
+    }
+
+    private static Optional<String> member(String value, List<String> allowed, String error) {
+        if (value != null && allowed.contains(value)) {
+            return Optional.empty();
+        }
+        return Optional.of(error);
+    }
+
+    private static Optional<String> seconds(String value) {
+        if (value != null) {
+            try {
+                int parsed = Integer.parseInt(value.trim());
+                if (parsed >= 3 && parsed <= 30) {
+                    return Optional.empty();
+                }
+            } catch (NumberFormatException ignored) {
+                // falls through to the refusal below
+            }
+        }
+        return Optional.of(SECONDS);
+    }
+
+    private static Optional<String> mediaBaseUrl(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        URI uri;
+        try {
+            uri = new URI(value);
+        } catch (URISyntaxException e) {
+            return Optional.of(ABSOLUTE);
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        boolean httpish = scheme != null
+                && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"));
+        if (!httpish || host == null || host.isEmpty()) {
+            return Optional.of(ABSOLUTE);
+        }
+        if (value.endsWith("/")) {
+            return Optional.of(NO_SLASH);
+        }
+        if (host.equals("127.0.0.1") || host.equalsIgnoreCase("localhost")
+                || host.equals("::1") || host.equals("0.0.0.0")) {
+            return Optional.of("the player cannot reach " + host);
+        }
+        return Optional.empty();
+    }
+}
