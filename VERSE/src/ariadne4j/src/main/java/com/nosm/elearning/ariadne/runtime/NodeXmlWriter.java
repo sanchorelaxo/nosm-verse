@@ -1,0 +1,69 @@
+package com.nosm.elearning.ariadne.runtime;
+
+import org.springframework.stereotype.Component;
+
+/**
+ * Renders the flat, attribute-driven XML dialect that the in-world
+ * {@code controller.lsl} parses. One writer, one contract; every value passes
+ * through {@link #escape(String)} so markup is echoed, never re-interpreted.
+ */
+@Component
+public class NodeXmlWriter {
+
+    public String toXml(NodeView view, String sessionId, int maxOptions) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        sb.append("<node id=\"").append(view.nodeId())
+          .append("\" label=\"").append(attr(view.label()))
+          .append("\" terminal=\"").append(view.terminal())
+          .append("\">\n");
+        sb.append("  <session id=\"").append(attr(sessionId)).append("\" type=\"OL\" />\n");
+        sb.append("  <title>").append(escape(view.title())).append("</title>\n");
+        sb.append("  <content>").append(escape(view.content())).append("</content>\n");
+        sb.append("  <links count=\"").append(view.links().size())
+          .append("\" max=\"").append(maxOptions).append("\">\n");
+        int number = 1;
+        for (OptionLink link : view.links()) {
+            sb.append("    <link number=\"").append(number++)
+              .append("\" id=\"").append(link.id())
+              .append("\" ref=\"").append(link.targetRef())
+              .append("\" label=\"").append(attr(link.label()))
+              .append("\" />\n");
+        }
+        sb.append("  </links>\n");
+        sb.append("  <assets>\n");
+        for (AriadneAsset asset : view.assets()) {
+            sb.append("    <asset>\n");
+            sb.append("      <id>").append(asset.id()).append("</id>\n");
+            sb.append("      <type>").append(escape(asset.type())).append("</type>\n");
+            sb.append("      <name>").append(escape(asset.name())).append("</name>\n");
+            sb.append("      <value>").append(escape(asset.value())).append("</value>\n");
+            sb.append("      <target>").append(escape(asset.target())).append("</target>\n");
+            sb.append("    </asset>\n");
+        }
+        sb.append("  </assets>\n");
+        sb.append("  <sessionId>").append(escape(sessionId)).append("</sessionId>\n");
+        sb.append("</node>");
+        return sb.toString();
+    }
+
+    public static String error(int code, String text) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<error code=\"" + code + "\">" + escape(text) + "</error>";
+    }
+
+    private static String attr(String value) {
+        return value == null ? "" : escape(value);
+    }
+
+    private static String escape(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace("\"", "&quot;")
+                    .replace("'", "&apos;");
+    }
+}
