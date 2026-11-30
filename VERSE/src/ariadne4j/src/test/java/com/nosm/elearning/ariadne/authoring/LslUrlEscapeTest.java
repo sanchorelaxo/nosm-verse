@@ -7,9 +7,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LslUrlEscapeTest {
 
     @Test
-    void an_unreserved_word_is_not_escaped() {
+    void only_ascii_alphanumerics_survive_unescaped() {
         assertThat(LslUrlEscape.escaped("Arrival")).isEqualTo("Arrival");
-        assertThat(LslUrlEscape.escaped("a-1_b.c~d")).isEqualTo("a-1_b.c~d");
+        assertThat(LslUrlEscape.escaped("a-1_b.c~d")).isEqualTo("a%2D1%5Fb%2Ec%7Ed");
     }
 
     @Test
