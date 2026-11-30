@@ -283,9 +283,9 @@ Expected: `cannot find symbol` for `MapStore`, `AuthoringMap`, `MapStatus`.
 
 - [ ] **Step 3: Implement the records, the port and the in-memory store**
 
-`AuthoringException` carries the HTTP status and message; the message is what a controller returns. `InMemoryMapStore` holds three `LinkedHashMap`s (maps by slug, and per-map node, link, asset and counter collections that later tasks fill). `createMap` builds the slug with `Slug.of`, refuses a taken slug with a 409, stamps `createdAt` and `updatedAt` from `Instant.now()`, and generates `id` with `UUID.randomUUID().toString()`. `archive` refuses when `current` is true with a 409 naming the map. `duplicate` copies the map shell only for now; tasks 4, 7 and 9 extend it to copy nodes, links and assets with fresh ids and leave the source unchanged.
+`AuthoringException` carries the HTTP status and message; the message is what a controller returns. `InMemoryMapStore` holds three `LinkedHashMap`s (maps by slug, and per-map node, link, asset and counter collections that later tasks fill). `createMap` builds the slug with `Slug.of`, refuses a taken slug with a 409, stamps `createdAt` and `updatedAt` from `Instant.now()`, and generates `id` with `UUID.randomUUID().toString()`. `archive` refuses when `current` is true with a 409 naming the map. `duplicate` copies the map shell only for now; tasks 4, 5 and 6 extend it to copy nodes, links and assets with fresh ids and leave the source unchanged.
 
-`StoreConfiguration` declares `@Bean MapStore mapStore(@Value("${ariadne.store:inmemory}") String kind, ...)`; for `inmemory` it returns an `InMemoryMapStore`, otherwise a `MongoMapStore` (added in task 13). Add `ariadne.store: ${ARIADNE_STORE:inmemory}` to `application.yml`.
+`StoreConfiguration` declares `@Bean MapStore mapStore(@Value("${ariadne.store:inmemory}") String kind, ...)`; for `inmemory` it returns an `InMemoryMapStore`, and any other value throws an `IllegalStateException` naming the unsupported store (task 12 adds the `mongo` branch and the `MongoMapStore` class). Add `ariadne.store: ${ARIADNE_STORE:inmemory}` to `application.yml`.
 
 - [ ] **Step 4: Run it**
 
