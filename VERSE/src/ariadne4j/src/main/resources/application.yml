@@ -31,6 +31,7 @@ mongodb:
 ariadne:
   version: 2.0.0
   environment: ${ENVIRONMENT:development}
+  store: ${ARIADNE_STORE:inmemory}
   session:
     ttl-hours: 1
     max-concurrent: 1000
