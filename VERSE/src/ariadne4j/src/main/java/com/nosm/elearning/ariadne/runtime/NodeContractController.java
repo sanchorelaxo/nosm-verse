@@ -1,0 +1,55 @@
+package com.nosm.elearning.ariadne.runtime;
+
+import com.nosm.elearning.ariadne.settings.SettingsStore;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Optional;
+
+/**
+ * Serves one published node as the XML the in-world controller parses. The cap
+ * ({@code max}) is read from settings on every request, so a settings write is
+ * visible without a restart. The map check runs before the node check, so an
+ * unknown map always answers "map not found".
+ */
+@RestController
+public class NodeContractController {
+
+    private static final String XML = "application/xml;charset=UTF-8";
+
+    private final NodeLibrary library;
+    private final SettingsStore settings;
+    private final NodeXmlWriter writer;
+
+    public NodeContractController(NodeLibrary library, SettingsStore settings, NodeXmlWriter writer) {
+        this.library = library;
+        this.settings = settings;
+        this.writer = writer;
+    }
+
+    @GetMapping(value = "/api/map/{slug}/node/{nodeId}", produces = XML)
+    public ResponseEntity<String> node(@PathVariable String slug, @PathVariable int nodeId,
+            @RequestParam(required = false, defaultValue = "anonymous") String sessionId) {
+        if (!library.hasMap(slug)) {
+            return notFound("map not found");
+        }
+        Optional<NodeView> view = library.publishedNode(slug, nodeId);
+        if (view.isEmpty()) {
+            return notFound("node not found");
+        }
+        int max = settings.load().intValue("maxOptions", 9);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(XML))
+                .body(writer.toXml(view.get(), sessionId, max));
+    }
+
+    private ResponseEntity<String> notFound(String text) {
+        return ResponseEntity.status(404)
+                .contentType(MediaType.parseMediaType(XML))
+                .body(NodeXmlWriter.error(404, text));
+    }
+}

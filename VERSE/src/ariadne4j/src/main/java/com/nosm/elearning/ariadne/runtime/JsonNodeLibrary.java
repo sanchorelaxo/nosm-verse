@@ -1,0 +1,43 @@
+package com.nosm.elearning.ariadne.runtime;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+
+/**
+ * A {@link NodeLibrary} over a JSON {@link MapCatalog}. The catalog is read per
+ * request from {@code ${ariadne.catalog.file}} (default {@code data/catalog.json}).
+ * A file that is absent is an empty library (the app boots and the route answers
+ * "map not found"); a file that is present but malformed fails loudly.
+ */
+@Component
+public class JsonNodeLibrary implements NodeLibrary {
+
+    private final Path path;
+
+    public JsonNodeLibrary(@Value("${ariadne.catalog.file:data/catalog.json}") String path) {
+        this.path = Path.of(path);
+    }
+
+    private MapCatalog catalog() {
+        return Files.exists(path) ? MapCatalog.load(path) : MapCatalog.empty();
+    }
+
+    @Override
+    public Optional<NodeView> publishedNode(String mapSlug, int nodeId) {
+        return catalog().node(mapSlug, nodeId);
+    }
+
+    @Override
+    public Optional<String> currentMapSlug() {
+        return catalog().current();
+    }
+
+    @Override
+    public boolean hasMap(String mapSlug) {
+        return catalog().hasMap(mapSlug);
+    }
+}

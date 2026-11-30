@@ -36,3 +36,5 @@ ariadne:
     max-concurrent: 1000
   settings:
     file: ${ARIADNE_SETTINGS_FILE:data/settings.json}
+  catalog:
+    file: ${ARIADNE_CATALOG_FILE:data/catalog.json}
