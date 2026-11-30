@@ -42,6 +42,10 @@ class SettingsRulesTest {
             .hasValue("the player cannot reach 127.0.0.1");
         assertThat(SettingsRules.errorFor("mediaBaseUrl", "http://localhost:8080/ariadne"))
             .hasValue("the player cannot reach localhost");
+        assertThat(SettingsRules.errorFor("mediaBaseUrl", "http://[::1]:8080/ariadne"))
+            .hasValue("the player cannot reach ::1");
+        assertThat(SettingsRules.errorFor("mediaBaseUrl", "http://0.0.0.0:8080/ariadne"))
+            .hasValue("the player cannot reach 0.0.0.0");
         assertThat(SettingsRules.errorFor("mediaBaseUrl", "http://100.64.12.7:8080/ariadne/"))
             .hasValue("mediaBaseUrl must not end with a slash");
         assertThat(SettingsRules.errorFor("mediaBaseUrl", "/ariadne"))

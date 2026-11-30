@@ -33,9 +33,8 @@ public class MapCatalog {
     }
 
     public static MapCatalog load(Path path) {
-        if (!Files.exists(path)) {
-            throw new IllegalStateException("catalog not readable: " + path);
-        }
+        // A missing path throws NoSuchFileException from readAllBytes and lands in
+        // the same catch below, so no separate existence check is needed here.
         JsonNode root;
         try {
             root = new ObjectMapper().readTree(Files.readAllBytes(path));

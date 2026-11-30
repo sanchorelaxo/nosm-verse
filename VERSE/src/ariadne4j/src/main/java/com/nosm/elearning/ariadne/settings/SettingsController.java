@@ -26,6 +26,10 @@ public class SettingsController {
 
     private static final String XML = "application/xml;charset=UTF-8";
 
+    // Every response in the contract starts with this prologue (plan Global
+    // Constraints); the node writer and the settings document declare it too.
+    private static final String XML_DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+
     private final SettingsStore store;
     private final SettingsXmlWriter writer;
 
@@ -56,11 +60,13 @@ public class SettingsController {
         Map<String, String> merged = new LinkedHashMap<>(store.load().values());
         merged.put(key, value);
         store.save(new InstanceSettings(merged));
-        return ResponseEntity.ok("<setting name=\"" + SettingsXmlWriter.escape(key)
+        return ResponseEntity.ok(XML_DECLARATION
+                + "<setting name=\"" + SettingsXmlWriter.escape(key)
                 + "\" value=\"" + SettingsXmlWriter.escape(value) + "\" />");
     }
 
     private String errorDocument(int code, String text) {
-        return "<error code=\"" + code + "\">" + SettingsXmlWriter.escape(text) + "</error>";
+        return XML_DECLARATION
+                + "<error code=\"" + code + "\">" + SettingsXmlWriter.escape(text) + "</error>";
     }
 }

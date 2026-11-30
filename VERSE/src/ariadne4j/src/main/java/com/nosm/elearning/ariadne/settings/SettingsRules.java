@@ -80,9 +80,13 @@ public final class SettingsRules {
         if (value.endsWith("/")) {
             return Optional.of(NO_SLASH);
         }
-        if (host.equals("127.0.0.1") || host.equalsIgnoreCase("localhost")
-                || host.equals("::1") || host.equals("0.0.0.0")) {
-            return Optional.of("the player cannot reach " + host);
+        // java.net.URI.getHost() returns the bracketed form "[::1]" for an IPv6
+        // literal, so strip the brackets before the loopback check.
+        String bare = host.startsWith("[") && host.endsWith("]")
+                ? host.substring(1, host.length() - 1) : host;
+        if (bare.equals("127.0.0.1") || bare.equalsIgnoreCase("localhost")
+                || bare.equals("::1") || bare.equals("0.0.0.0")) {
+            return Optional.of("the player cannot reach " + bare);
         }
         return Optional.empty();
     }

@@ -100,6 +100,21 @@ class SettingsControllerTest {
     }
 
     @Test
+    void every_settings_response_starts_with_the_xml_declaration() throws Exception {
+        mvc.perform(put("/api/settings/textImageWidth").param("value", "2048"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")));
+
+        mvc.perform(put("/api/settings/textImageWidth").param("value", "4096"))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(content().string(startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")));
+
+        mvc.perform(put("/api/settings/textBudget").param("value", "80"))
+           .andExpect(status().isMethodNotAllowed())
+           .andExpect(content().string(startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")));
+    }
+
+    @Test
     void a_key_outside_the_whitelist_is_not_found() throws Exception {
         mvc.perform(put("/api/settings/gNotInTheWhitelist").param("value", "x"))
            .andExpect(status().isNotFound());
