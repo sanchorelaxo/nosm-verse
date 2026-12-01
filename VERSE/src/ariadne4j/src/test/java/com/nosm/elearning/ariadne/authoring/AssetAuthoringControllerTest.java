@@ -13,9 +13,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
@@ -41,7 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
     "ariadne.store=inmemory",
-    "ariadne.settings.file=target/test-settings.json"
+    "ariadne.settings.file=target/test-settings.json",
+    "ariadne.oar.dir=target/test-oar"
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
@@ -55,10 +58,41 @@ class AssetAuthoringControllerTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @BeforeEach
-    void seed_the_store_from_the_fixture() throws IOException {
+    void seed_the_store_from_the_fixture() throws IOException, java.io.IOException {
         Files.createDirectories(Path.of(settingsFile).getParent());
         Files.copy(Path.of("src/test/resources/settings-test.json"), Path.of(settingsFile),
                    StandardCopyOption.REPLACE_EXISTING);
+        seedSceneFolder();
+    }
+
+    private void seedSceneFolder() throws IOException {
+        Path oar = Path.of("target/test-oar");
+        deleteTree(oar);
+        Files.createDirectories(oar);
+        sparse(oar.resolve("lobby.oar"), 1024L);
+        sparse(oar.resolve("limit.oar"), 80L * 1024 * 1024);   // exactly 80 MB, at the cap
+        sparse(oar.resolve("huge.oar"), 84L * 1024 * 1024);    // over the 80 MB cap
+    }
+
+    private static void sparse(Path file, long size) throws IOException {
+        try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "rw")) {
+            raf.setLength(size);
+        }
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) {
+            return;
+        }
+        try (var stream = Files.walk(root)) {
+            stream.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.delete(p);
+                } catch (IOException ignored) {
+                    // best effort cleanup
+                }
+            });
+        }
     }
 
     @Test void the_first_sl_asset_is_order_one() throws Exception {
@@ -131,6 +165,31 @@ class AssetAuthoringControllerTest {
         givenMapWithNode("chest-pain-101");
         addAsset("chest-pain-101", 1,
                 "{\"type\":\"Scene\",\"name\":\"lobby\",\"value\":\"lobby.oar\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.order", is(1)))
+            .andExpect(jsonPath("$.target", nullValue()));
+    }
+
+    @Test void a_scene_must_name_a_file_in_the_scene_folder() throws Exception {
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"Scene\",\"name\":\"ghost\",\"value\":\"nowhere.oar\"}")
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.error", containsString("scene file nowhere.oar is not in the scene folder")));
+    }
+
+    @Test void a_scene_over_the_cap_is_refused() throws Exception {
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"Scene\",\"name\":\"huge\",\"value\":\"huge.oar\"}")
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.error", containsString("scene huge.oar exceeds the 80 MB cap")));
+    }
+
+    @Test void a_scene_at_exactly_the_cap_is_accepted() throws Exception {
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"Scene\",\"name\":\"limit\",\"value\":\"limit.oar\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.order", is(1)))
             .andExpect(jsonPath("$.target", nullValue()));

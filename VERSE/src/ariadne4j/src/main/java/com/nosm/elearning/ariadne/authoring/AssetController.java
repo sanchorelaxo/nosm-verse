@@ -1,5 +1,6 @@
 package com.nosm.elearning.ariadne.authoring;
 
+import com.nosm.elearning.ariadne.settings.SettingsStore;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,10 +26,17 @@ import java.util.List;
 @RequestMapping("/api/authoring/maps/{slug}/nodes/{id}/assets")
 public class AssetController {
 
-    private final MapStore store;
+    private static final String SCENE_TYPE = "Scene";
+    private static final long BYTES_PER_MB = 1_048_576L;
 
-    public AssetController(MapStore store) {
+    private final MapStore store;
+    private final SceneFiles sceneFiles;
+    private final SettingsStore settings;
+
+    public AssetController(MapStore store, SceneFiles sceneFiles, SettingsStore settings) {
         this.store = store;
+        this.sceneFiles = sceneFiles;
+        this.settings = settings;
     }
 
     @GetMapping
@@ -39,9 +47,32 @@ public class AssetController {
     @PostMapping
     public ResponseEntity<NodeAsset> create(@PathVariable String slug, @PathVariable int id,
                                             @RequestBody AssetCreate body) {
+        if (SCENE_TYPE.equals(body.type())) {
+            validateScene(body.value());
+        }
         NodeAsset created = store.addAsset(slug, id, body.type(), body.name(),
                 body.value(), body.target());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /**
+     * A scene value must name a real archive in the scene folder and fit under
+     * {@code oarMaxMb}. The store already accepts any Scene value (it treats it
+     * like a VPD type), so this write-time guard is the only thing keeping an
+     * oversized or phantom OAR from being recorded until the in-world slice
+     * actually loads it.
+     */
+    private void validateScene(String value) {
+        long maxMb = settings.load().intValue("oarMaxMb", 80);
+        SceneFiles.SceneFile match = sceneFiles.list().stream()
+                .filter(f -> f.name().equals(value))
+                .findFirst()
+                .orElseThrow(() -> AuthoringException.unprocessable(
+                        "scene file " + value + " is not in the scene folder"));
+        if (match.sizeBytes() > maxMb * BYTES_PER_MB) {
+            throw AuthoringException.unprocessable(
+                    "scene " + value + " exceeds the " + maxMb + " MB cap");
+        }
     }
 
     @PatchMapping("/reorder")
