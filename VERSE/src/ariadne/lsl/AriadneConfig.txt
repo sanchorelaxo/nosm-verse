@@ -23,3 +23,4 @@ gEndCommands=
 gResetCommands=
 gHolodeckChatChannel=9993
 gHolodeckAPIChannel=-9993
+gSceneURL=http://127.0.0.1:8080/ariadne/api/scene

@@ -132,6 +132,12 @@ string gExerciseList = "";
 key Rq_getnode;
 key Rq_getpage;
 
+string gScenePrev = "";   // the OAR filename currently merged (last committed)
+string gSceneNext = "";   // the OAR filename being transitioned to
+string gSceneURL;         // base of the scene load/unload endpoints (from config)
+key Rq_scene;             // llHTTPRequest handle for scene calls
+integer gScenePhase = 0;  // 0 idle, 1 awaiting unload, 2 awaiting load
+
 key Ds_getLine;
 key XMLParser_getLine;
 string gConfigCard = "pivotecontroller.cfg";
@@ -307,6 +313,21 @@ assignSL(string type, string target, string name, string val, integer duration){
     }
 
     @out;
+}
+
+// Issue the load (or unload-then-load) for a Scene asset. Returns the llHTTPRequest key.
+key scene_issueSwap(string want) {
+    gSceneNext = want;
+    if (gScenePrev == "") {               // nothing to clear: load the new scene directly
+        gScenePhase = 2;
+        return llHTTPRequest(gSceneURL + "/load",
+                [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
+                "{\"filename\":\"" + want + "\"}");
+    }
+    gScenePhase = 1;                      // clear the previous scene first
+    return llHTTPRequest(gSceneURL + "/unload",
+            [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
+            "{\"filename\":\"" + gScenePrev + "\"}");
 }
 
 resetParserConstants(){
@@ -829,6 +850,11 @@ config_load(string p, string v) {
     if (p == "gHolodeckAPIChannel") {
         gHolodeckAPIChannel = (integer)v;
     }
+
+    if (p == "gSceneURL") {
+        gSceneURL = v;
+        jump out;
+    }
     @out;
 
 }
@@ -1238,6 +1264,24 @@ state active
     }
 
     http_response(key request_id, integer status, list metadata, string body) {
+        if (request_id == Rq_scene) {
+            llSay(0, "[CONTROLLER DEBUG] scene swap HTTP " + (string)status + " phase " + (string)gScenePhase);
+            if (status == 200) {
+                if (gScenePhase == 1) {           // previous scene cleared: load the next
+                    gScenePhase = 2;
+                    Rq_scene = llHTTPRequest(gSceneURL + "/load",
+                            [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
+                            "{\"filename\":\"" + gSceneNext + "\"}");
+                    return;                        // load still in flight
+                }
+                if (gScenePhase == 2) {           // next scene loaded: commit it
+                    gScenePrev = gSceneNext;
+                }
+            }
+            gSceneNext = "";                       // done or failed: reset the transition
+            gScenePhase = 0;
+            return;
+        }
         llSay(0, "[CONTROLLER DEBUG] *** HTTP_RESPONSE EVENT TRIGGERED ***");
         llSay(0, "[CONTROLLER DEBUG] Request ID: " + (string)request_id);
         llSay(0, "[CONTROLLER DEBUG] Expected ID: " + (string)Rq_getpage);
@@ -1331,6 +1375,14 @@ state active
                 done = TRUE;
                 set_button("media", "show");
 
+            }
+
+            if (llToLower(type) == "scene") {
+                string want = llStringTrim(value, STRING_TRIM);
+                if (want != "" && want != gScenePrev && gScenePhase == 0) {
+                    Rq_scene = scene_issueSwap(want);
+                }
+                done = TRUE;
             }
 
             if(llGetSubString( llToLower(type), 0, 1 ) == "sl"){
