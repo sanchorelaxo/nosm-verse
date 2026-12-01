@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Asset Editor</title>
+    <style>
+        body { font-family: sans-serif; margin: 1.5rem; max-width: 52rem; }
+        label { display: block; margin: 0.5rem 0; }
+        select, input[type="text"] { min-width: 24rem; }
+        .muted { color: #666; }
+        #scenePreview { display: block; max-width: 30rem; margin: 0.5rem 0; }
+        #assetList li { margin: 0.25rem 0; }
+        button.del { margin-left: 0.75rem; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <h1>Asset Editor</h1>
+
+    <label>Map
+        <select id="mapSelect"><option value="">Choose a map</option></select>
+    </label>
+    <label>Node
+        <select id="nodeSelect"><option value="">Choose a node</option></select>
+    </label>
+
+    <hr>
+
+    <form id="assetForm">
+        <label>Type
+            <select id="assetType">
+                <option value="SLAnimation">SLAnimation</option>
+                <option value="SLSound">SLSound</option>
+                <option value="SLObject">SLObject</option>
+                <option value="SLNotecard">SLNotecard</option>
+                <option value="VPDText">VPDText</option>
+                <option value="VPDImage">VPDImage</option>
+                <option value="VPDMedia">VPDMedia</option>
+                <option value="Scene">Scene</option>
+            </select>
+        </label>
+        <label>Name
+            <input type="text" id="assetName" size="40">
+        </label>
+        <div id="valueFields">
+            <label>Value
+                <input type="text" id="assetValue" size="40">
+            </label>
+        </div>
+        <div id="targetFields" class="hidden">
+            <label>Target
+                <input type="text" id="assetTarget" size="40">
+            </label>
+        </div>
+        <div id="sceneFields" class="hidden">
+            <label>Scene archive
+                <select id="sceneValue"><option value="">Choose a scene</option></select>
+            </label>
+            <img id="scenePreview" alt="scene preview" class="hidden">
+            <p id="sceneNote" class="muted"></p>
+        </div>
+        <button type="submit">Add asset</button>
+    </form>
+
+    <hr>
+
+    <h2>Assets on this node</h2>
+    <ul id="assetList"></ul>
+
+    <script>
+        // The page is served under the app context path (e.g. /ariadne), so
+        // derive the base from our own URL and keep every endpoint absolute.
+        const base = location.pathname.replace(/\/asset-editor\.html$/, '');
+        let scenes = [];
+        let maxMb = 80;
+
+        const mapSelect = document.getElementById('mapSelect');
+        const nodeSelect = document.getElementById('nodeSelect');
+        const assetType = document.getElementById('assetType');
+        const sceneValue = document.getElementById('sceneValue');
+        const sceneFields = document.getElementById('sceneFields');
+        const valueFields = document.getElementById('valueFields');
+        const targetFields = document.getElementById('targetFields');
+        const scenePreview = document.getElementById('scenePreview');
+        const sceneNote = document.getElementById('sceneNote');
+
+        function mb(sizeBytes) {
+            return (sizeBytes / 1048576).toFixed(1);
+        }
+
+        async function loadMaps() {
+            const res = await fetch(base + '/api/authoring/maps');
+            const maps = await res.json();
+            mapSelect.innerHTML = '<option value="">Choose a map</option>';
+            for (const m of maps) {
+                const opt = document.createElement('option');
+                opt.value = m.slug;
+                opt.textContent = m.name + ' (' + m.slug + ')';
+                mapSelect.appendChild(opt);
+            }
+        }
+
+        async function loadNodes(slug) {
+            nodeSelect.innerHTML = '<option value="">Choose a node</option>';
+            document.getElementById('assetList').innerHTML = '';
+            if (!slug) return;
+            const res = await fetch(base + '/api/authoring/maps/' + slug + '/nodes');
+            const nodes = await res.json();
+            for (const n of nodes) {
+                const opt = document.createElement('option');
+                opt.value = n.id;
+                opt.textContent = n.id + ': ' + (n.title || n.text || '').slice(0, 60);
+                nodeSelect.appendChild(opt);
+            }
+        }
+
+        async function loadAssets(slug, nodeId) {
+            const list = document.getElementById('assetList');
+            list.innerHTML = '';
+            if (!slug || !nodeId) return;
+            const res = await fetch(base + '/api/authoring/maps/' + slug + '/nodes/' + nodeId + '/assets');
+            const assets = await res.json();
+            for (const a of assets) {
+                const li = document.createElement('li');
+                li.textContent = a.order + '. ' + a.type + ' - ' + a.name;
+                if (a.value) li.textContent += ' > ' + a.value;
+                const del = document.createElement('button');
+                del.className = 'del';
+                del.textContent = 'Delete';
+                del.addEventListener('click', () => deleteAsset(slug, nodeId, a.id));
+                li.appendChild(del);
+                list.appendChild(li);
+            }
+        }
+
+        async function deleteAsset(slug, nodeId, assetId) {
+            await fetch(base + '/api/authoring/maps/' + slug + '/nodes/' + nodeId + '/assets/' + assetId, { method: 'DELETE' });
+            loadAssets(slug, nodeId);
+        }
+
+        async function loadScenes() {
+            const res = await fetch(base + '/api/authoring/scene-files');
+            const view = await res.json();
+            scenes = view.files;
+            maxMb = view.maxMb;
+            sceneValue.innerHTML = '<option value="">Choose a scene</option>';
+            for (const f of view.files) {
+                const opt = document.createElement('option');
+                opt.value = f.name;
+                opt.textContent = f.name + ' (' + mb(f.sizeBytes) + ' MB)';
+                opt.disabled = !f.allowed;
+                sceneValue.appendChild(opt);
+            }
+        }
+
+        function refreshScenePreview() {
+            const name = sceneValue.value;
+            const scene = scenes.find(s => s.name === name);
+            if (scene && scene.preview) {
+                scenePreview.src = base + '/scene-images/' + scene.preview;
+                scenePreview.classList.remove('hidden');
+            } else {
+                scenePreview.classList.add('hidden');
+            }
+            if (scene && !scene.allowed) {
+                sceneNote.textContent = 'This archive exceeds the ' + maxMb + ' MB cap and cannot be attached.';
+            } else {
+                sceneNote.textContent = '';
+            }
+        }
+
+        function onTypeChange() {
+            const isScene = assetType.value === 'Scene';
+            const isSl = assetType.value === 'SLAnimation'
+                || assetType.value === 'SLSound'
+                || assetType.value === 'SLObject'
+                || assetType.value === 'SLNotecard';
+            const isVpd = assetType.value === 'VPDText'
+                || assetType.value === 'VPDImage'
+                || assetType.value === 'VPDMedia';
+            valueFields.classList.toggle('hidden', !(isSl || isVpd));
+            targetFields.classList.toggle('hidden', !isSl);
+            sceneFields.classList.toggle('hidden', !isScene);
+        }
+
+        mapSelect.addEventListener('change', () => loadNodes(mapSelect.value));
+        nodeSelect.addEventListener('change', () =>
+            loadAssets(mapSelect.value, nodeSelect.value));
+        assetType.addEventListener('change', onTypeChange);
+        sceneValue.addEventListener('change', refreshScenePreview);
+
+        document.getElementById('assetForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const slug = mapSelect.value;
+            const nodeId = nodeSelect.value;
+            if (!slug || !nodeId) { alert('Pick a map and a node first.'); return; }
+            const type = assetType.value;
+            const body = { type: type, name: document.getElementById('assetName').value };
+            if (type === 'Scene') {
+                body.value = sceneValue.value;
+                if (!body.value) { alert('Pick a scene archive first.'); return; }
+            } else {
+                body.value = document.getElementById('assetValue').value;
+                const isSl = type.startsWith('SL');
+                if (isSl) {
+                    body.target = document.getElementById('assetTarget').value;
+                }
+            }
+            const res = await fetch(base + '/api/authoring/maps/' + slug + '/nodes/' + nodeId + '/assets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            if (res.ok) {
+                loadAssets(slug, nodeId);
+            } else {
+                const err = await res.json();
+                alert(err.error || 'Failed to add asset');
+            }
+        });
+
+        loadMaps();
+        loadScenes().then(onTypeChange);
+    </script>
+</body>
+</html>
