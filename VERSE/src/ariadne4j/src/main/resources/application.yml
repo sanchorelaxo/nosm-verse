@@ -41,3 +41,5 @@ ariadne:
     file: ${ARIADNE_SETTINGS_FILE:data/settings.json}
   catalog:
     file: ${ARIADNE_CATALOG_FILE:data/catalog.json}
+  oar:
+    dir: ${ARIADNE_OAR_DIR:/home/rjodouin/Downloads/OARS}
