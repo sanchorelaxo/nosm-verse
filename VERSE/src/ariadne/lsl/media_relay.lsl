@@ -71,7 +71,7 @@ setParcelMedia(string url)
     llParcelMediaCommandList([
         PARCEL_MEDIA_COMMAND_URL, url,
         PARCEL_MEDIA_COMMAND_TYPE, mediaType,
-        PARCEL_MEDIA_COMMAND_SIZE, <512.0, 512.0, 0.0>,
+        PARCEL_MEDIA_COMMAND_SIZE, 0,
         PARCEL_MEDIA_COMMAND_DESC, "Ariadne Media"
     ]);
 
