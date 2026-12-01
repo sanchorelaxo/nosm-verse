@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = {"ariadne.oar.dir=target/test-scene-oar"})
+@SpringBootTest(properties = {"ariadne.store=inmemory", "ariadne.oar.dir=target/test-scene-oar"})
 @AutoConfigureMockMvc
 @Import(SceneControllerTest.ConsoleStubConfig.class)
 class SceneControllerTest {

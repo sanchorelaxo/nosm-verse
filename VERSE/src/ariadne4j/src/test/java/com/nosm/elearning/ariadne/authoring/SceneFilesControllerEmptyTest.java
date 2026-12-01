@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
+    "ariadne.store=inmemory",
     "ariadne.oar.dir=target/no-such-dir",
     "ariadne.settings.file=target/test-settings.json"
 })

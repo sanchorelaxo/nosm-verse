@@ -31,7 +31,8 @@ mongodb:
 ariadne:
   version: 2.0.0
   environment: ${ENVIRONMENT:development}
-  store: ${ARIADNE_STORE:inmemory}
+  # The store that holds real authored data is Mongo; inmemory is for tests only.
+  store: ${ARIADNE_STORE:mongo}
   mongo:
     uri: ${ARIADNE_MONGO_URI:mongodb://127.0.0.1:27017/ariadne}
   session:

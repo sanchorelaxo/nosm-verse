@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
+    "ariadne.store=inmemory",
     "ariadne.catalog.file=src/test/resources/catalog-test.json",
     "ariadne.settings.file=target/test-settings.json"
 })

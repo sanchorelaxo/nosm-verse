@@ -9,18 +9,20 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * The authoring slice's beans. Selects the {@link MapStore} implementation from
- * the {@code ariadne.store} property: {@code inmemory} (the default, and the
- * only one tests use) or {@code mongo}, which builds a {@link MongoMapStore}
- * against {@code ariadne.mongo.uri}. It also wires the runtime read side —
- * {@link AriadneNodeLibrary} over that store — as the {@link NodeLibrary} bean
- * the runtime controllers consult. The slice-1 {@code JsonNodeLibrary} stays in
- * the tree as a JSON adapter, but it is no longer the runtime bean.
+ * the {@code ariadne.store} property: {@code mongo} (the default, because that
+ * is where authored maps live) or {@code inmemory}, which exists for tests and
+ * for a throwaway instance that must not touch real data. The mongo branch
+ * builds a {@link MongoMapStore} against {@code ariadne.mongo.uri}. It also
+ * wires the runtime read side — {@link AriadneNodeLibrary} over that store — as
+ * the {@link NodeLibrary} bean the runtime controllers consult. The slice-1
+ * {@code JsonNodeLibrary} stays in the tree as a JSON adapter, but it is no
+ * longer the runtime bean.
  */
 @Configuration
 public class StoreConfiguration {
 
     @Bean
-    public MapStore mapStore(@Value("${ariadne.store:inmemory}") String kind,
+    public MapStore mapStore(@Value("${ariadne.store:mongo}") String kind,
                              @Value("${ariadne.mongo.uri:mongodb://127.0.0.1:27017/ariadne}") String mongoUri) {
         if ("inmemory".equals(kind)) {
             return new InMemoryMapStore();
