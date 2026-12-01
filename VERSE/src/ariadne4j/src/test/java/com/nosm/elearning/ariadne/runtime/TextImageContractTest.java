@@ -83,6 +83,29 @@ class TextImageContractTest {
         assertThat(Path.of("target/test-oar/images/text/chest-off-101/1-2.png")).doesNotExist();
     }
 
+    /**
+     * The player cannot resolve a relative path, so once the operator says where
+     * the instance is reachable from, the contract carries a full URL the
+     * in-world controller can hand to {@code llSetTexture}.
+     */
+    @Test
+    void a_media_base_url_makes_the_src_absolute() throws Exception {
+        settings.save(new InstanceSettings(Map.of(
+                "textImageMode", "always", "textImageWidth", "512",
+                "mediaBaseUrl", "http://100.76.234.87:8080/ariadne")));
+        givenValidMap("chest-base-101");
+
+        mvc.perform(post("/api/authoring/maps/chest-base-101/publish"))
+           .andExpect(status().isOk());
+
+        assertThat(node("chest-base-101", 1)).contains("<textImage src=\""
+                + "http://100.76.234.87:8080/ariadne/images/text/chest-base-101/1-2.png"
+                + "\" seconds=\"6\" />");
+        // The image itself is still served from the instance, not the base url.
+        mvc.perform(get("/images/text/chest-base-101/1-2.png"))
+           .andExpect(status().isOk());
+    }
+
     @Test
     void a_later_revision_renders_at_the_new_width_and_leaves_the_earlier_image() throws Exception {
         settings.save(new InstanceSettings(Map.of(

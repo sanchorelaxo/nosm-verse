@@ -53,13 +53,29 @@ public class NodeContractController {
      * The card the node carries, if any. The image mode is read per request like
      * the cap, so turning the mode off stops the element being emitted at once,
      * and the url is only advertised while the rendered file is really there.
+     * When the operator has set {@code mediaBaseUrl} the url is made absolute:
+     * a viewer cannot resolve the bare store path, so the controller needs a
+     * full URL to fetch the texture from.
      */
     private static TextImage textImage(NodeView view, InstanceSettings settings) {
         String url = view.textImageUrl();
         if (url == null || url.isBlank() || "off".equalsIgnoreCase(settings.value("textImageMode"))) {
             return TextImage.none();
         }
-        return new TextImage(url, settings.intValue("textImageSeconds", 6));
+        return new TextImage(absolute(settings.value("mediaBaseUrl"), url),
+                settings.intValue("textImageSeconds", 6));
+    }
+
+    /**
+     * Join the instance base url and the store path. An unset base keeps the
+     * relative path, which is what the browser-side pages and the tests use.
+     */
+    static String absolute(String base, String path) {
+        if (base == null || base.isBlank()) {
+            return path;
+        }
+        String root = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        return path.startsWith("/") ? root + path : root + "/" + path;
     }
 
     /**
