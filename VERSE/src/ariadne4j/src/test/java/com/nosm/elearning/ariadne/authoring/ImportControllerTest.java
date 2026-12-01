@@ -206,6 +206,21 @@ class ImportControllerTest {
         mvc.perform(get("/api/authoring/maps")).andExpect(jsonPath("$", hasSize(0)));
     }
 
+    @Test void a_link_with_an_overlong_label_creates_nothing() throws Exception {
+        // The store's addLink refuses a label longer than 60 characters; the
+        // import must catch that before the first write, like the empty case.
+        String longLabel = "x".repeat(61);
+        String json = "{\"name\":\"Overlong\",\"nodes\":["
+                + "{\"id\":1,\"title\":\"Start\",\"text\":\"t\",\"type\":\"start\","
+                + "\"links\":[{\"targetId\":2,\"label\":\"" + longLabel + "\",\"order\":1}]},"
+                + "{\"id\":2,\"title\":\"End\",\"text\":\"t\",\"type\":\"end\"}]}";
+        mvc.perform(post("/api/authoring/import").contentType(MediaType.APPLICATION_JSON)
+                .content(importBody("overlong.json", json, null)))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.error", containsString("the label may not exceed 60 characters")));
+        mvc.perform(get("/api/authoring/maps")).andExpect(jsonPath("$", hasSize(0)));
+    }
+
     @Test void a_link_from_an_end_node_creates_nothing() throws Exception {
         String json = "{\"name\":\"End source\",\"nodes\":["
                 + "{\"id\":1,\"title\":\"Start\",\"text\":\"t\",\"type\":\"start\"},"

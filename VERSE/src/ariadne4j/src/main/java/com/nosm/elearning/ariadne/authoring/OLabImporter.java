@@ -170,6 +170,9 @@ public class OLabImporter {
                 if (link.label() == null || link.label().isEmpty()) {
                     throw AuthoringException.unprocessable("the link label is required");
                 }
+                if (link.label().length() > 60) {
+                    throw AuthoringException.unprocessable("the label may not exceed 60 characters");
+                }
                 if (fromType == NodeType.END) {
                     throw AuthoringException.unprocessable("an end node has no options");
                 }
