@@ -99,7 +99,7 @@ class AssetAuthoringControllerTest {
             .andExpect(status().isUnprocessableEntity())
             .andExpect(jsonPath("$.error", containsString("unknown asset type SLVideo")))
             .andExpect(jsonPath("$.error", containsString(
-                    "SLAnimation, SLSound, SLObject, SLNotecard, VPDText, VPDImage, VPDMedia")));
+                    "SLAnimation, SLSound, SLObject, SLNotecard, VPDText, VPDImage, VPDMedia, Scene")));
     }
 
     @Test void an_empty_value_is_refused() throws Exception {
@@ -122,6 +122,15 @@ class AssetAuthoringControllerTest {
         givenMapWithNode("chest-pain-101");
         addAsset("chest-pain-101", 1,
                 "{\"type\":\"VPDText\",\"name\":\"notes\",\"value\":\"hello\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.order", is(1)))
+            .andExpect(jsonPath("$.target", nullValue()));
+    }
+
+    @Test void a_scene_needs_no_target_and_stores_a_null_one() throws Exception {
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"Scene\",\"name\":\"lobby\",\"value\":\"lobby.oar\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.order", is(1)))
             .andExpect(jsonPath("$.target", nullValue()));
