@@ -16,7 +16,7 @@ class LslContractTest {
                     new OptionLink(58, 14, "Start oxygen"),
                     new OptionLink(61, 15, "Order ECG")),
             List.of(new AriadneAsset(1, "SLAnimation", "clutch_chest",
-                    "http://example.org/sl/chest.bvh", "a1b2c3d4")));
+                    "http://example.org/sl/chest.bvh", "a1b2c3d4", false)));
     }
 
     @Test
@@ -32,13 +32,25 @@ class LslContractTest {
     }
 
     @Test
-    void the_in_world_asset_block_parser_recovers_all_five_fields() {
+    void the_in_world_asset_block_parser_recovers_all_six_fields() {
         LslFlatParser.Result result =
             LslFlatParser.parse(writer.toXml(chestPain("Mr Bell is pale."), "9f2c41", 9));
 
         assertThat(result.assets()).containsExactly(
             new AriadneAsset(1, "SLAnimation", "clutch_chest",
-                "http://example.org/sl/chest.bvh", "a1b2c3d4"));
+                "http://example.org/sl/chest.bvh", "a1b2c3d4", false));
+    }
+
+    @Test
+    void a_scene_asset_displace_flag_survives_the_xml_round_trip() {
+        NodeView scene = new NodeView(40, "Scene node", "Scene node", "Swap.", false,
+            List.of(),
+            List.of(new AriadneAsset(7, "Scene", "lobby", "lobby.oar", "", true)));
+        LslFlatParser.Result result =
+            LslFlatParser.parse(writer.toXml(scene, "9f2c41", 9));
+
+        assertThat(result.assets()).containsExactly(
+            new AriadneAsset(7, "Scene", "lobby", "lobby.oar", "", true));
     }
 
     @Test
@@ -49,6 +61,14 @@ class LslContractTest {
         assertThat(result.linkLabels()).hasSize(3);
         assertThat(result.linkLabels()).doesNotContain("x");
         assertThat(result.linkRefs()).hasSize(3);
+    }
+
+    @Test
+    void the_parser_recovers_the_plain_text_projection_the_page_prints() {
+        LslFlatParser.Result result = LslFlatParser.parse(
+            writer.toXml(chestPain("Mr Bell is <b>pale</b> and sweating."), "9f2c41", 9));
+
+        assertThat(result.plainText()).isEqualTo("Mr Bell is pale and sweating.");
     }
 
     @Test

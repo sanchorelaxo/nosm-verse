@@ -23,7 +23,7 @@ class NodeXmlWriterTest {
                     new OptionLink(58, 14, "Start oxygen"),
                     new OptionLink(61, 15, "Order ECG")),
             List.of(new AriadneAsset(1, "SLAnimation", "clutch_chest",
-                    "http://example.org/sl/chest.bvh", "a1b2c3d4")));
+                    "http://example.org/sl/chest.bvh", "a1b2c3d4", false)));
     }
 
     private static Document parse(String xml) throws Exception {
@@ -39,6 +39,23 @@ class NodeXmlWriterTest {
         assertThat(root.getAttribute("id")).isEqualTo("12");
         assertThat(root.getAttribute("label")).isEqualTo("Chest pain");
         assertThat(root.getAttribute("terminal")).isEqualTo("false");
+    }
+
+    /**
+     * The in-world text page prints what the controller sends it, so sending
+     * markup shows literal tags on the prim. The contract therefore also carries
+     * the tag-stripped projection, escaped normally for XML text.
+     */
+    @Test
+    void a_plain_text_projection_accompanies_the_markup() throws Exception {
+        Document doc = parse(writer.toXml(chestPainNode("BP < 90 &amp; <b>pale</b>"), "9f2c41", 9));
+
+        NodeList plain = doc.getElementsByTagName("contentText");
+        assertThat(plain.getLength()).isEqualTo(1);
+        assertThat(plain.item(0).getTextContent()).isEqualTo("BP < 90 & pale");
+        assertThat(plain.item(0).getPreviousSibling()).isNotNull();
+        assertThat(doc.getElementsByTagName("content").item(0).getTextContent())
+                .isEqualTo("BP < 90 &amp; <b>pale</b>");
     }
 
     @Test
@@ -85,6 +102,7 @@ class NodeXmlWriterTest {
         assertThat(asset.getElementsByTagName("value").item(0).getTextContent())
                 .isEqualTo("http://example.org/sl/chest.bvh");
         assertThat(asset.getElementsByTagName("target").item(0).getTextContent()).isEqualTo("a1b2c3d4");
+        assertThat(asset.getElementsByTagName("displace").item(0).getTextContent()).isEqualTo("false");
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.nosm.elearning.ariadne.runtime;
 
 import org.springframework.stereotype.Component;
 
+import com.nosm.elearning.ariadne.render.RichText;
+
 /**
  * Renders the flat, attribute-driven XML dialect that the in-world
  * {@code controller.lsl} parses. One writer, one contract; every value passes
@@ -24,6 +26,8 @@ public class NodeXmlWriter {
         sb.append("  <session id=\"").append(attr(sessionId)).append("\" type=\"OL\" />\n");
         sb.append("  <title>").append(escape(view.title())).append("</title>\n");
         sb.append("  <content>").append(escape(view.content())).append("</content>\n");
+        sb.append("  <contentText>").append(escape(RichText.plain(view.content())))
+          .append("</contentText>\n");
         if (textImage != null && textImage.present()) {
             sb.append("  <textImage src=\"").append(attr(textImage.src()))
               .append("\" seconds=\"").append(textImage.seconds())
@@ -48,6 +52,7 @@ public class NodeXmlWriter {
             sb.append("      <name>").append(escape(asset.name())).append("</name>\n");
             sb.append("      <value>").append(escape(asset.value())).append("</value>\n");
             sb.append("      <target>").append(escape(asset.target())).append("</target>\n");
+            sb.append("      <displace>").append(asset.displace()).append("</displace>\n");
             sb.append("    </asset>\n");
         }
         sb.append("  </assets>\n");

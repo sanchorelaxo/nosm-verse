@@ -11,7 +11,7 @@ import java.util.List;
 final class LslFlatParser {
 
     record Result(String nodeId, String sessionId, List<String> linkLabels,
-                  List<String> linkRefs, List<AriadneAsset> assets) {}
+                  List<String> linkRefs, List<AriadneAsset> assets, String plainText) {}
 
     static Result parse(String body) {
         List<String> labels = new ArrayList<>();
@@ -39,7 +39,19 @@ final class LslFlatParser {
                 }
             }
         }
-        return new Result(nodeId, sessionId, labels, refs, parseAssets(body));
+        return new Result(nodeId, sessionId, labels, refs, parseAssets(body),
+                elementText(body, "contentText"));
+    }
+
+    /** The tag-stripped projection the in-world text page prints. */
+    private static String elementText(String body, String tag) {
+        int start = body.indexOf("<" + tag + ">");
+        if (start < 0) {
+            return "";
+        }
+        start += tag.length() + 2;
+        int end = body.indexOf("</" + tag + ">", start);
+        return end < 0 ? "" : body.substring(start, end).trim();
     }
 
     private static List<AriadneAsset> parseAssets(String body) {
@@ -57,7 +69,8 @@ final class LslFlatParser {
                 child(block, "type"),
                 child(block, "name"),
                 child(block, "value"),
-                child(block, "target")));
+                child(block, "target"),
+                "true".equals(child(block, "displace"))));
             pos = body.indexOf("<asset>", pos + 7 + end);
         }
         return out;
