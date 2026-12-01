@@ -1,0 +1,110 @@
+package com.nosm.elearning.ariadne.authoring;
+
+import com.nosm.elearning.ariadne.settings.SettingsStore;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The node authoring surface under a map: create, read, edit, move, visit-once
+ * and delete. The store owns ids, revisions and status codes; this controller
+ * only shapes HTTP into store calls and enforces the text budget the runtime's
+ * 67 character media page imposes.
+ *
+ * <p>Auth is deferred to a later slice, so every route here is open, exactly as
+ * the slice-1 settings write endpoint is.
+ */
+@RestController("authoringNodeController")
+@RequestMapping("/api/authoring/maps/{slug}/nodes")
+public class NodeController {
+
+    private static final String TEXT_IMAGE_MODE = "textImageMode";
+    private static final String MESSAGE_TEXT_BUDGET =
+            "the text exceeds the 67 character media page budget";
+
+    private final MapStore store;
+    private final SettingsStore settings;
+
+    public NodeController(MapStore store, SettingsStore settings) {
+        this.store = store;
+        this.settings = settings;
+    }
+
+    @GetMapping("/{id}")
+    public MapNode show(@PathVariable String slug, @PathVariable int id) {
+        return store.node(slug, id)
+                .orElseThrow(() -> AuthoringException.notFound("node not found: " + id));
+    }
+
+    @PostMapping
+    public ResponseEntity<MapNode> create(@PathVariable String slug, @RequestBody NodeCreate body) {
+        checkTextBudget(body.text());
+        MapNode created = store.createNode(slug, body.title(), body.text(),
+                body.type(), body.x(), body.y());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PatchMapping("/{id}")
+    public MapNode update(@PathVariable String slug, @PathVariable int id,
+                          @RequestBody NodeUpdate body) {
+        checkTextBudget(body.text());
+        int expectedRevision = body.revision() == null ? 0 : body.revision();
+        return store.updateNode(slug, id, body.title(), body.text(), body.type(), expectedRevision);
+    }
+
+    @PatchMapping("/{id}/position")
+    public MapNode move(@PathVariable String slug, @PathVariable int id,
+                        @RequestBody NodePosition body) {
+        return store.moveNode(slug, id, body.x(), body.y());
+    }
+
+    @PatchMapping("/{id}/visit-once")
+    public MapNode visitOnce(@PathVariable String slug, @PathVariable int id,
+                             @RequestBody NodeVisitOnce body) {
+        return store.setVisitOnce(slug, id, body.visitOnce());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable String slug, @PathVariable int id,
+                                       @RequestParam(name = "confirm", defaultValue = "false")
+                                       boolean confirm) {
+        store.deleteNode(slug, id, confirm);
+        return ResponseEntity.ok().build();
+    }
+
+    /**
+     * Refuses text the runtime cannot fit on one media page. The check is skipped
+     * when the image mode is on, because the text is rendered to an image and is
+     * not bounded by the escape budget. An absent text is left to the store, which
+     * keeps the stored text on a partial update.
+     */
+    private void checkTextBudget(String text) {
+        if (text == null) {
+            return;
+        }
+        boolean imagesOff = "off".equals(settings.load().value(TEXT_IMAGE_MODE));
+        if (imagesOff && !LslUrlEscape.fits67(text)) {
+            throw AuthoringException.unprocessable(MESSAGE_TEXT_BUDGET);
+        }
+    }
+
+    public record NodeCreate(String title, String text, NodeType type, int x, int y) {
+    }
+
+    public record NodeUpdate(String title, String text, NodeType type, Integer revision) {
+    }
+
+    public record NodePosition(int x, int y) {
+    }
+
+    public record NodeVisitOnce(boolean visitOnce) {
+    }
+}
