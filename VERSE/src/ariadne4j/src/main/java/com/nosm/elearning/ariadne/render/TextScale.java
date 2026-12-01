@@ -20,4 +20,19 @@ public enum TextScale {
     public int basePoints() {
         return basePoints;
     }
+
+    /**
+     * The preset named by a settings value, or {@link #MEDIUM} for anything
+     * unrecognised (a null, blank or misspelled value still renders).
+     */
+    public static TextScale of(String value) {
+        if (value != null) {
+            for (TextScale scale : values()) {
+                if (scale.name().equalsIgnoreCase(value.trim())) {
+                    return scale;
+                }
+            }
+        }
+        return MEDIUM;
+    }
 }

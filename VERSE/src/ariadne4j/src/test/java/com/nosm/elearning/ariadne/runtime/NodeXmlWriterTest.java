@@ -7,6 +7,7 @@ import org.w3c.dom.NodeList;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.xml.sax.InputSource;
@@ -118,6 +119,40 @@ class NodeXmlWriterTest {
         assertThat(((Element) links.getElementsByTagName("link").item(0)).getAttribute("number")).isEqualTo("1");
         assertThat(((Element) links.getElementsByTagName("link").item(1)).getAttribute("number")).isEqualTo("2");
         assertThat(((Element) links.getElementsByTagName("link").item(1)).getAttribute("id")).isEqualTo("61");
+    }
+
+    @Test
+    void a_text_image_is_emitted_between_content_and_links_with_src_and_seconds() throws Exception {
+        NodeView withImage = new NodeView(12, "Chest pain", "Mr Bell", "Mr Bell is pale.", false,
+                List.of(new OptionLink(57, 13, "Ask about radiation")), List.of(), List.of(),
+                "images/text/chest-pain-101/12-3.png");
+        Document doc = parse(writer.toXml(withImage, "9f2c41", 9,
+                new TextImage("images/text/chest-pain-101/12-3.png", 6)));
+
+        Element image = (Element) doc.getElementsByTagName("textImage").item(0);
+        assertThat(image.getAttribute("src")).isEqualTo("images/text/chest-pain-101/12-3.png");
+        assertThat(image.getAttribute("seconds")).isEqualTo("6");
+        assertThat(doc.getElementsByTagName("content").item(0).getTextContent())
+                .isEqualTo("Mr Bell is pale.");
+        assertThat(childTags(doc)).containsSubsequence("content", "textImage", "links");
+    }
+
+    @Test
+    void no_textImage_element_is_emitted_without_an_image() throws Exception {
+        Document doc = parse(writer.toXml(chestPainNode("Mr Bell is pale."), "9f2c41", 9,
+                TextImage.none()));
+        assertThat(doc.getElementsByTagName("textImage").getLength()).isZero();
+    }
+
+    private static List<String> childTags(Document doc) {
+        NodeList children = doc.getDocumentElement().getChildNodes();
+        List<String> tags = new ArrayList<>();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i).getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
+                tags.add(children.item(i).getNodeName());
+            }
+        }
+        return tags;
     }
 
     @Test

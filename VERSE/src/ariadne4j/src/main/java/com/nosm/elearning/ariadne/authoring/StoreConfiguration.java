@@ -1,6 +1,8 @@
 package com.nosm.elearning.ariadne.authoring;
 
+import com.nosm.elearning.ariadne.render.TextImageService;
 import com.nosm.elearning.ariadne.runtime.NodeLibrary;
+import com.nosm.elearning.ariadne.settings.SettingsStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,7 +32,18 @@ public class StoreConfiguration {
     }
 
     @Bean
-    public NodeLibrary nodeLibrary(MapStore store) {
-        return new AriadneNodeLibrary(store, new SessionCounters());
+    public NodeLibrary nodeLibrary(MapStore store, TextImageService images) {
+        return new AriadneNodeLibrary(store, new SessionCounters(), images);
+    }
+
+    /**
+     * Draws the text cards a publish produces. It takes the same store the
+     * publish wrote to and the same image service the runtime read side serves
+     * from, so a card is always found at the url the node XML advertises.
+     */
+    @Bean
+    public TextImagePublisher textImagePublisher(MapStore store, SettingsStore settings,
+                                                 TextImageService images) {
+        return new TextImagePublisher(store, settings, images);
     }
 }

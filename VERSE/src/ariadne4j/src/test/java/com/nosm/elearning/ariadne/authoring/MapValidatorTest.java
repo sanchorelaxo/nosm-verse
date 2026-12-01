@@ -130,7 +130,8 @@ class MapValidatorTest {
     @Test void the_validate_route_returns_valid_false_with_the_errors() {
         InMemoryMapStore store = new InMemoryMapStore();
         store.createMap("Empty Map", "", "author");
-        PublishController controller = new PublishController(store, validator(MapStatus.DRAFT, "off"));
+        PublishController controller = new PublishController(store, validator(MapStatus.DRAFT, "off"),
+                TextImagePublisher.disabled());
         PublishController.ValidationResult result = controller.validate("empty-map");
         assertThat(result.valid()).isFalse();
         assertThat(result.errors()).extracting(ValidationError::code).contains("no-start-node");
@@ -142,7 +143,8 @@ class MapValidatorTest {
         store.createNode(m.slug(), "Start", "Hello", NodeType.START, 0, 0);
         store.createNode(m.slug(), "End", "Bye", NodeType.END, 0, 0);
         store.addLink(m.slug(), 1, 2, "Go on");
-        PublishController controller = new PublishController(store, validator(MapStatus.DRAFT, "off"));
+        PublishController controller = new PublishController(store, validator(MapStatus.DRAFT, "off"),
+                TextImagePublisher.disabled());
         PublishController.ValidationResult result = controller.validate(m.slug());
         assertThat(result.valid()).isTrue();
         assertThat(result.errors()).isEmpty();

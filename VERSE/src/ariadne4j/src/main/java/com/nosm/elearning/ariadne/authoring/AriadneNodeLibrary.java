@@ -1,5 +1,6 @@
 package com.nosm.elearning.ariadne.authoring;
 
+import com.nosm.elearning.ariadne.render.TextImageService;
 import com.nosm.elearning.ariadne.runtime.AriadneAsset;
 import com.nosm.elearning.ariadne.runtime.CounterView;
 import com.nosm.elearning.ariadne.runtime.NodeLibrary;
@@ -29,14 +30,25 @@ public class AriadneNodeLibrary implements NodeLibrary {
 
     private final MapStore store;
     private final SessionCounters sessions;
+    private final TextImageService images;
 
     public AriadneNodeLibrary(MapStore store) {
         this(store, new SessionCounters());
     }
 
     public AriadneNodeLibrary(MapStore store, SessionCounters sessions) {
+        this(store, sessions, TextImageService.disabled());
+    }
+
+    /**
+     * The library over {@code images}: a served node carries the static-store
+     * url of the card rendered for its published revision, or none when that
+     * revision was published with the image mode off.
+     */
+    public AriadneNodeLibrary(MapStore store, SessionCounters sessions, TextImageService images) {
         this.store = store;
         this.sessions = sessions;
+        this.images = images;
     }
 
     @Override
@@ -109,8 +121,10 @@ public class AriadneNodeLibrary implements NodeLibrary {
         }
 
         boolean terminal = node.type() == NodeType.END;
+        String textImageUrl = images.url(mapSlug, nodeId, map.revision());
         return Optional.of(new NodeView(node.id(), node.title(), node.title(), node.text(),
-                terminal, links, assets, counterViews));
+                terminal, links, assets, counterViews,
+                textImageUrl.isEmpty() ? null : textImageUrl));
     }
 
     @Override

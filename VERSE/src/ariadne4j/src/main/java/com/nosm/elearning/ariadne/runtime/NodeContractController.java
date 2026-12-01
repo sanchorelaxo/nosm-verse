@@ -1,5 +1,6 @@
 package com.nosm.elearning.ariadne.runtime;
 
+import com.nosm.elearning.ariadne.settings.InstanceSettings;
 import com.nosm.elearning.ariadne.settings.SettingsStore;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -41,10 +42,24 @@ public class NodeContractController {
         if (view.isEmpty()) {
             return notFound("node not found");
         }
-        int max = settings.load().intValue("maxOptions", 9);
+        InstanceSettings current = settings.load();
+        int max = current.intValue("maxOptions", 9);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(XML))
-                .body(writer.toXml(view.get(), sessionId, max));
+                .body(writer.toXml(view.get(), sessionId, max, textImage(view.get(), current)));
+    }
+
+    /**
+     * The card the node carries, if any. The image mode is read per request like
+     * the cap, so turning the mode off stops the element being emitted at once,
+     * and the url is only advertised while the rendered file is really there.
+     */
+    private static TextImage textImage(NodeView view, InstanceSettings settings) {
+        String url = view.textImageUrl();
+        if (url == null || url.isBlank() || "off".equalsIgnoreCase(settings.value("textImageMode"))) {
+            return TextImage.none();
+        }
+        return new TextImage(url, settings.intValue("textImageSeconds", 6));
     }
 
     /**

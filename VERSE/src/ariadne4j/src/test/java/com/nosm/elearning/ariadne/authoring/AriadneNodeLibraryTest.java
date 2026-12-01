@@ -4,7 +4,13 @@ import com.nosm.elearning.ariadne.runtime.CounterView;
 import com.nosm.elearning.ariadne.runtime.NodeView;
 import com.nosm.elearning.ariadne.runtime.NodeXmlWriter;
 import com.nosm.elearning.ariadne.runtime.OptionLink;
+import com.nosm.elearning.ariadne.render.TextImageService;
+import com.nosm.elearning.ariadne.render.TextScale;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * collaborators, so no Spring context is started and no test touches MongoDB.
  */
 class AriadneNodeLibraryTest {
+
+    @TempDir Path root;
 
     private final MapStore store = new InMemoryMapStore();
     private final SessionCounters sessions = new SessionCounters();
@@ -103,6 +111,33 @@ class AriadneNodeLibraryTest {
         // A different session starts fresh and applies the effect once.
         NodeView otherSession = library.publishedNode("chest-pain-101", 1, "session-2").orElseThrow();
         assertThat(otherSession.counters()).extracting(CounterView::value).containsExactly(1);
+    }
+
+    @Test void a_published_node_carries_the_url_of_its_rendered_text_image() {
+        store.createMap("chest-pain-101", "Chest pain", "author");
+        store.createNode("chest-pain-101", "Arrival", "Mr Bell, 58.", NodeType.START, 0, 0);
+        int revision = store.publish("chest-pain-101").revision();
+
+        TextImageService images = new TextImageService(root);
+        images.publish("chest-pain-101", revision,
+                List.of(new TextImageService.Card(1, "Arrival", "Mr Bell, 58.", List.of())),
+                "always", 512, TextScale.MEDIUM);
+        AriadneNodeLibrary withImages = new AriadneNodeLibrary(store, sessions, images);
+
+        NodeView view = withImages.publishedNode("chest-pain-101", 1, "session-1").orElseThrow();
+
+        assertThat(view.textImageUrl())
+                .isEqualTo("images/text/chest-pain-101/1-" + revision + ".png");
+    }
+
+    @Test void a_node_with_no_rendered_image_reports_no_url() {
+        store.createMap("chest-pain-101", "Chest pain", "author");
+        store.createNode("chest-pain-101", "Arrival", "Mr Bell, 58.", NodeType.START, 0, 0);
+        store.publish("chest-pain-101");
+
+        NodeView view = library.publishedNode("chest-pain-101", 1, "session-1").orElseThrow();
+
+        assertThat(view.textImageUrl()).isNull();
     }
 
     @Test void an_unpublished_map_slug_serves_no_node() {

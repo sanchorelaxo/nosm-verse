@@ -11,6 +11,10 @@ import org.springframework.stereotype.Component;
 public class NodeXmlWriter {
 
     public String toXml(NodeView view, String sessionId, int maxOptions) {
+        return toXml(view, sessionId, maxOptions, TextImage.none());
+    }
+
+    public String toXml(NodeView view, String sessionId, int maxOptions, TextImage textImage) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         sb.append("<node id=\"").append(view.nodeId())
@@ -20,6 +24,11 @@ public class NodeXmlWriter {
         sb.append("  <session id=\"").append(attr(sessionId)).append("\" type=\"OL\" />\n");
         sb.append("  <title>").append(escape(view.title())).append("</title>\n");
         sb.append("  <content>").append(escape(view.content())).append("</content>\n");
+        if (textImage != null && textImage.present()) {
+            sb.append("  <textImage src=\"").append(attr(textImage.src()))
+              .append("\" seconds=\"").append(textImage.seconds())
+              .append("\" />\n");
+        }
         sb.append("  <links count=\"").append(view.links().size())
           .append("\" max=\"").append(maxOptions).append("\">\n");
         int number = 1;

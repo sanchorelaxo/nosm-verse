@@ -31,10 +31,12 @@ public class PublishController {
 
     private final MapStore store;
     private final MapValidator validator;
+    private final TextImagePublisher images;
 
-    public PublishController(MapStore store, MapValidator validator) {
+    public PublishController(MapStore store, MapValidator validator, TextImagePublisher images) {
         this.store = store;
         this.validator = validator;
+        this.images = images;
     }
 
     @PostMapping("/validate")
@@ -45,7 +47,9 @@ public class PublishController {
 
     /**
      * Publishes the map's draft as a fresh immutable revision. An invalid draft
-     * is refused with every fault, so the editor can show them all at once.
+     * is refused with every fault, so the editor can show them all at once. A
+     * clean draft is frozen first, then its text cards are drawn from that very
+     * snapshot, so the images always match the revision that was just stored.
      */
     @PostMapping("/publish")
     public ResponseEntity<Object> publish(@PathVariable String slug) {
@@ -53,7 +57,9 @@ public class PublishController {
         if (!errors.isEmpty()) {
             return ResponseEntity.unprocessableEntity().body(new InvalidMap(errors));
         }
-        return ResponseEntity.ok(store.publish(slug));
+        AuthoringMap published = store.publish(slug);
+        images.render(slug, published.revision());
+        return ResponseEntity.ok(published);
     }
 
     @PostMapping("/rollback")
