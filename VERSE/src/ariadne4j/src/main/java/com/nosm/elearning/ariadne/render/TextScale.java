@@ -1,24 +1,32 @@
 package com.nosm.elearning.ariadne.render;
 
 /**
- * Visual size presets for the text card. Each is a starting point size for the
- * body text; the renderer clamps downward to fit the card but never grows past
- * the preset, so the choice is a ceiling the user controls.
+ * Visual size presets for the text card. Each names how much of the text column
+ * the body should fill: the renderer grows a short body towards the target and
+ * clamps a long one down to fit, so the preset steers the fill instead of
+ * pinning a fixed point size.
  */
 public enum TextScale {
 
-    SMALL(14),
-    MEDIUM(20),
-    LARGE(28);
+    SMALL(14, 0.70f),
+    MEDIUM(20, 0.85f),
+    LARGE(28, 1.00f);
 
     private final int basePoints;
+    private final float fillTarget;
 
-    TextScale(int basePoints) {
+    TextScale(int basePoints, float fillTarget) {
         this.basePoints = basePoints;
+        this.fillTarget = fillTarget;
     }
 
     public int basePoints() {
         return basePoints;
+    }
+
+    /** Share of the available body height this preset asks the body to occupy. */
+    public float fillTarget() {
+        return fillTarget;
     }
 
     /**

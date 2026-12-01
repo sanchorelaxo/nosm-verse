@@ -58,7 +58,7 @@ public final class TextCardRenderer {
     }
 
     /** Public geometry result the tests assert against. */
-    public record Line(int left, int top, int right, int bottom) {
+    public record Line(int left, int top, int right, int bottom, String text) {
     }
 
     /** A positioned, numbered option link. */
@@ -75,7 +75,11 @@ public final class TextCardRenderer {
         Draw d = compute(title, markup, links, width, scale);
         List<Line> lines = new ArrayList<>();
         for (BodyLine l : d.bodyLines()) {
-            lines.add(new Line(l.left(), l.top(), l.right(), l.bottom()));
+            StringBuilder text = new StringBuilder();
+            for (Segment seg : l.segments()) {
+                text.append(seg.text());
+            }
+            lines.add(new Line(l.left(), l.top(), l.right(), l.bottom(), text.toString()));
         }
         return new Layout(d.width(), d.height(), d.bodyPoints(),
                 d.width() - 2 * d.padding(), d.linkColumns(), lines, d.links());
@@ -171,14 +175,33 @@ public final class TextCardRenderer {
 
             List<Inline> runs = RichText.parse(markup);
 
+            // Grow towards the preset's fill target first, so a short body uses the
+            // frame instead of sitting at the preset size; then shrink to the hard
+            // limit, so a long body still fits the card.
+            int targetHeight = Math.max(MIN_BODY_POINTS * 2,
+                    Math.round(availableBodyHeight * scale.fillTarget()));
+            int ceiling = Math.min(
+                    Math.max(scale.basePoints(), Math.round(targetHeight / (LINE_HEIGHT_FACTOR * 2))),
+                    Math.max(scale.basePoints(), widestWordPoints(runs, bodyWidth, g)));
+
             int bodyPoints = scale.basePoints();
             List<BodyLine> chosen = null;
-            for (int pts = scale.basePoints(); pts >= MIN_BODY_POINTS; pts--) {
+            for (int pts = ceiling; pts >= MIN_BODY_POINTS; pts--) {
                 List<BodyLine> candidate = placeBody(runs, pts, padding, bodyWidth, bodyTop, g);
-                if (candidate.size() * Math.round(pts * LINE_HEIGHT_FACTOR) <= availableBodyHeight) {
+                if (candidate.size() * Math.round(pts * LINE_HEIGHT_FACTOR) <= targetHeight) {
                     bodyPoints = pts;
                     chosen = candidate;
                     break;
+                }
+            }
+            if (chosen == null) {
+                for (int pts = scale.basePoints(); pts >= MIN_BODY_POINTS; pts--) {
+                    List<BodyLine> candidate = placeBody(runs, pts, padding, bodyWidth, bodyTop, g);
+                    if (candidate.size() * Math.round(pts * LINE_HEIGHT_FACTOR) <= availableBodyHeight) {
+                        bodyPoints = pts;
+                        chosen = candidate;
+                        break;
+                    }
                 }
             }
             if (chosen == null) {
@@ -241,6 +264,27 @@ public final class TextCardRenderer {
         return lines;
     }
 
+    /** The largest point size at which the widest single word still fits the column. */
+    private static int widestWordPoints(List<Inline> runs, int bodyWidth, Graphics2D g) {
+        String widest = "";
+        for (Inline run : runs) {
+            for (String word : run.text().split(" ")) {
+                if (word.length() > widest.length()) {
+                    widest = word;
+                }
+            }
+        }
+        if (widest.isBlank()) {
+            return Integer.MAX_VALUE;
+        }
+        // measure with the widest bullet prefix so a numbered item cannot overflow
+        int atHundred = g.getFontMetrics(new Font(FAMILY, Font.BOLD, 100)).stringWidth("99. " + widest);
+        if (atHundred <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        return Math.max(MIN_BODY_POINTS, (int) Math.floor(100.0 * bodyWidth / atHundred));
+    }
+
     /** Greedy word wrap over styled runs; returns lines of not-yet-positioned segments. */
     private static List<List<Segment>> wrap(List<Inline> runs, int pts, int maxWidth,
                                             Graphics2D g) {
@@ -263,7 +307,8 @@ public final class TextCardRenderer {
                 if (word.isEmpty()) {
                     continue; // collapse runs of whitespace, as HTML does
                 }
-                String piece = (i == 0 ? bullet : "") + word;
+                String piece = bullet + word;
+                bullet = "";
                 int pieceWidth = g.getFontMetrics(font).stringWidth(piece);
                 int spaceWidth = g.getFontMetrics(font).stringWidth(" ");
                 boolean needsSpace = !current.isEmpty();

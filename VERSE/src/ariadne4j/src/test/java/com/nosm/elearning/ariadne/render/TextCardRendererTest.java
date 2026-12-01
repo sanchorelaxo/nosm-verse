@@ -84,6 +84,40 @@ class TextCardRendererTest {
     }
 
     @Test
+    void short_text_grows_to_use_the_frame_instead_of_sitting_at_the_preset() {
+        TextCardRenderer.Layout layout = TextCardRenderer.layout(
+                "Arrival", "Mr Bell, 58, is in terrible shape.", List.of("Begin"), 1024,
+                TextScale.MEDIUM);
+
+        assertThat(layout.bodyPoints()).isGreaterThan(TextScale.MEDIUM.basePoints());
+
+        int top = layout.bodyLines().get(0).top();
+        int bottom = layout.bodyLines().get(layout.bodyLines().size() - 1).bottom();
+        assertThat(bottom - top).isGreaterThan(layout.height() * 6 / 10);
+    }
+
+    @Test
+    void no_line_is_wider_than_the_text_column_at_any_grown_size() {
+        TextCardRenderer.Layout layout = TextCardRenderer.layout(
+                "Arrival", "Mr Bell, 58, is in terrible shape.", List.of("Begin"), 1024,
+                TextScale.LARGE);
+
+        for (TextCardRenderer.Line line : layout.bodyLines()) {
+            assertThat(line.right() - line.left()).isLessThanOrEqualTo(layout.bodyWidth());
+        }
+    }
+
+    @Test
+    void a_list_item_whose_text_starts_with_a_space_keeps_its_number() {
+        TextCardRenderer.Layout layout = TextCardRenderer.layout(
+                "Arrival", "<ol><li>first item</li><li> second item</li></ol>",
+                List.of(), 1024, TextScale.MEDIUM);
+
+        assertThat(layout.bodyLines())
+                .anySatisfy(line -> assertThat(line.text()).startsWith("2. second"));
+    }
+
+    @Test
     void png_bytes_encode_the_image() {
         BufferedImage image = TextCardRenderer.render("Chest pain", BODY, List.of(), 512, TextScale.MEDIUM);
         byte[] bytes = TextCardRenderer.png(image);
