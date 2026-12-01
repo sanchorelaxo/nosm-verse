@@ -13,6 +13,13 @@ public interface MapStore {
 
     List<AuthoringMap> maps();
 
+    /**
+     * The whole of the map as one immutable aggregate: its shell plus every
+     * node, link and asset, every counter and every node effect. Empty when no
+     * map has that slug. This is the single view the validator and publish read.
+     */
+    Optional<DraftMap> draft(String slug);
+
     AuthoringMap createMap(String name, String summary, String createdBy);
 
     AuthoringMap renameMap(String slug, String name);

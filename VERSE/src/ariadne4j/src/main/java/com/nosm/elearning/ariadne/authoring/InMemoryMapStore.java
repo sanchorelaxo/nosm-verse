@@ -62,6 +62,30 @@ public class InMemoryMapStore implements MapStore {
     }
 
     @Override
+    public Optional<DraftMap> draft(String slug) {
+        AuthoringMap m = bySlug.get(slug);
+        if (m == null) {
+            return Optional.empty();
+        }
+        List<MapNode> nodeList = new ArrayList<>(nodes(slug).values());
+        List<MapLink> linkList = new ArrayList<>(linksById(slug).values());
+        Map<Integer, List<NodeAsset>> assetMap = new LinkedHashMap<>();
+        for (NodeAsset a : assetsById(slug).values()) {
+            assetMap.computeIfAbsent(a.nodeId(), k -> new ArrayList<>()).add(a);
+        }
+        List<Counter> counterList = new ArrayList<>(counterMap(slug).values());
+        Map<Integer, List<NodeCounterEffect>> effectMap = new LinkedHashMap<>();
+        LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>> effects = effectsByMap.get(slug);
+        if (effects != null) {
+            for (Map.Entry<Integer, LinkedHashMap<String, NodeCounterEffect>> byNode
+                    : effects.entrySet()) {
+                effectMap.put(byNode.getKey(), new ArrayList<>(byNode.getValue().values()));
+            }
+        }
+        return Optional.of(new DraftMap(m, nodeList, linkList, assetMap, counterList, effectMap));
+    }
+
+    @Override
     public AuthoringMap createMap(String name, String summary, String createdBy) {
         String slug = Slug.of(name);
         if (bySlug.containsKey(slug)) {
