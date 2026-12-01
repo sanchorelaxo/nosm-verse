@@ -42,6 +42,16 @@ public class NodeXmlWriter {
             sb.append("    </asset>\n");
         }
         sb.append("  </assets>\n");
+        if (!view.counters().isEmpty()) {
+            sb.append("  <counters>\n");
+            for (CounterView counter : view.counters()) {
+                sb.append("    <counter name=\"").append(attr(counter.name()))
+                  .append("\" value=\"").append(counter.value())
+                  .append("\" out_of=\"").append(counter.outOf())
+                  .append("\" />\n");
+            }
+            sb.append("  </counters>\n");
+        }
         sb.append("  <sessionId>").append(escape(sessionId)).append("</sessionId>\n");
         sb.append("</node>");
         return sb.toString();

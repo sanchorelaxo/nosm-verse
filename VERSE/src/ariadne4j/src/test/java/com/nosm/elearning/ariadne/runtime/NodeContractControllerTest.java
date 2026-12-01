@@ -2,8 +2,12 @@ package com.nosm.elearning.ariadne.runtime;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -15,6 +19,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 class NodeContractControllerTest {
+
+    /**
+     * The runtime read side is now the authoring store, but this test pins the
+     * slice-1 JSON-catalog contract. Overriding the {@code NodeLibrary} bean with
+     * the {@link JsonNodeLibrary} over the test catalog keeps that adapter
+     * covered and the slice-1 assertions exact.
+     */
+    @TestConfiguration
+    static class CatalogNodeLibrary {
+        @Bean
+        @Primary
+        NodeLibrary catalogNodeLibrary(@Value("${ariadne.catalog.file}") String path) {
+            return new JsonNodeLibrary(path);
+        }
+    }
 
     @Autowired
     MockMvc mvc;

@@ -1,7 +1,6 @@
 package com.nosm.elearning.ariadne.runtime;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,8 +11,11 @@ import java.util.Optional;
  * request from {@code ${ariadne.catalog.file}} (default {@code data/catalog.json}).
  * A file that is absent is an empty library (the app boots and the route answers
  * "map not found"); a file that is present but malformed fails loudly.
+ *
+ * <p>It is no longer a Spring bean: the runtime read side is now served by the
+ * authoring store ({@code AriadneNodeLibrary}). This adapter stays in the tree
+ * for the JSON-catalog contract and is constructed directly where it is used.
  */
-@Component
 public class JsonNodeLibrary implements NodeLibrary {
 
     private final Path path;

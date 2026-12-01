@@ -538,6 +538,39 @@ public class InMemoryMapStore implements MapStore {
         return draft;
     }
 
+    @Override
+    public AuthoringMap setCurrent(String slug) {
+        AuthoringMap m = require(slug);
+        if (m.status() != MapStatus.PUBLISHED) {
+            throw AuthoringException.unprocessable("map " + slug + " is not published");
+        }
+        AuthoringMap chosen = null;
+        for (Map.Entry<String, AuthoringMap> entry : bySlug.entrySet()) {
+            AuthoringMap current = entry.getValue();
+            boolean isCurrent = entry.getKey().equals(slug);
+            if (current.current() != isCurrent) {
+                entry.setValue(new AuthoringMap(current.id(), current.slug(), current.name(),
+                        current.summary(), current.startNodeId(), current.status(),
+                        current.revision(), isCurrent, current.createdBy(),
+                        current.createdAt(), Instant.now()));
+            }
+            if (isCurrent) {
+                chosen = entry.getValue();
+            }
+        }
+        return chosen;
+    }
+
+    @Override
+    public Optional<String> currentSlug() {
+        for (AuthoringMap m : bySlug.values()) {
+            if (m.current() && m.status() == MapStatus.PUBLISHED) {
+                return Optional.of(m.slug());
+            }
+        }
+        return Optional.empty();
+    }
+
     private LinkedHashMap<String, Counter> counterMap(String slug) {
         return countersByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
     }

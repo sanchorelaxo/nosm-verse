@@ -148,4 +148,19 @@ public interface MapStore {
      * mint the next revision.
      */
     AuthoringMap unpublish(String slug);
+
+    /**
+     * Pins the map as the one the in-world runtime serves: {@code current}
+     * becomes true and every other map's {@code current} is cleared. Only a map
+     * whose status is {@code PUBLISHED} may be chosen, so a draft is refused with
+     * a 422. Returns the updated shell.
+     */
+    AuthoringMap setCurrent(String slug);
+
+    /**
+     * The slug of the one map that is both {@code current} and {@code
+     * PUBLISHED}, i.e. the map the legacy runtime route serves. Empty when no map
+     * is current or the current map is no longer published.
+     */
+    Optional<String> currentSlug();
 }
