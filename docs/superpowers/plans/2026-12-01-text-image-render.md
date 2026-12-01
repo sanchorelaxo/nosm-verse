@@ -154,6 +154,30 @@ Steps:
 2. Assert the page diagnostics still surface the node content control id and
    the new toolbar ids.
 
+Done 2026-12-01:
+- Quill 2.0.3 vendored at `src/ariadne/server/vendor/quill/` (min js, snow css,
+  LICENSE, VENDOR.md with both sha256 values). No runtime CDN: the page test
+  fails if `cdn.` appears in the page.
+- `#nodeText` is a `div` driven by `new Quill('#nodeText', ...)`; the toolbar is
+  bold, italic, underline, colour, ordered/bullet list, clean.
+- `nodeTextHtml()` returns `''` for an empty editor instead of Quill's
+  `<p><br></p>`, and `setNodeTextHtml()` re-imports stored markup through
+  `quill.clipboard.convert`, so what the editor shows is deltas, not raw HTML.
+- Live round trip on port 8091 found the sanitizer did not absorb Quill's
+  output. `RichText.sanitize` now:
+  * writes one break between blocks instead of an unconditional leading `<br/>`;
+  * stores `strong`/`em` as `b`/`i`;
+  * stores a list as the kind its items name, so `<ol data-list="bullet">`
+    becomes `<ul>`;
+  * drops a close tag whose element was dropped, so the `ql-ui` span's `</span>`
+    no longer closes the enclosing `li`;
+  * reads `rgb()`/`rgba()` colours and stores them as `#rrggbb`.
+- Verified live: the editor saved
+  `Mr Bell is <b>pale</b> and sweating.<br/>Breathless.` and the API stored
+  `Mr Bell is <b>pale</b> and sweating.<br/><ul><li>Breathless.</li><li><span style="color:#e60000">Red flag.</span></li></ul>`
+  from Quill's raw markup; reloading the node shows two bullets and the red
+  item again.
+
 Independent test: AssetEditorPageTest green; a manual save round-trip stores
 markup (then Task 1's sanitizer trims it).
 

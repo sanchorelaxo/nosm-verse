@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,7 +39,19 @@ public final class RichText {
             "canvas", "template");
 
     private static final Pattern TAG = Pattern.compile("<[a-zA-Z/!][^>]*>");
-    private static final Pattern COLOR = Pattern.compile("color\\s*:\\s*(#?[0-9a-fA-F]{3,8}|[a-zA-Z]+)");
+    private static final Pattern COLOR = Pattern.compile(
+            "color\\s*:\\s*(#[0-9a-fA-F]{3,8}|rgba?\\([^)]*\\)|[a-zA-Z]+)");
+    private static final Pattern DATA_LIST = Pattern.compile(
+            "data-list\\s*=\\s*[\"']?([a-zA-Z]+)");
+
+    /** Tags that mean the same thing, so a close may name the other spelling. */
+    private static final Map<String, List<String>> SYNONYMS = Map.of(
+            "b", List.of("strong"),
+            "strong", List.of("b"),
+            "i", List.of("em"),
+            "em", List.of("i"),
+            "ul", List.of("ol"),
+            "ol", List.of("ul"));
 
     private RichText() {
     }
@@ -50,8 +63,10 @@ public final class RichText {
         }
         StringBuilder out = new StringBuilder(input.length());
         Deque<String> open = new ArrayDeque<>();
+        List<Tok> toks = tokenize(input);
         int drop = 0;
-        for (Tok tok : tokenize(input)) {
+        for (int i = 0; i < toks.size(); i++) {
+            Tok tok = toks.get(i);
             if (tok instanceof Text text) {
                 if (drop == 0) {
                     out.append(decode(text.raw()));
@@ -76,8 +91,12 @@ public final class RichText {
                 closeTag(open, out, name);
                 continue;
             }
-            if (name.equals("br") || name.equals("p")) {
+            if (name.equals("br")) {
                 out.append("<br/>");
+                continue;
+            }
+            if (name.equals("p")) {
+                lineBreak(out);
                 continue;
             }
             if (name.equals("span")) {
@@ -88,9 +107,17 @@ public final class RichText {
                 }
                 continue;
             }
-            if (KEEP.contains(name)) {
-                out.append('<').append(name).append('>');
-                open.push(name);
+            String kind = listKind(tag.attrs());
+            if (kind == null && (name.equals("ol") || name.equals("ul"))) {
+                kind = listKindInside(toks, i);
+            }
+            String canonical = canonical(name, kind);
+            if (KEEP.contains(canonical)) {
+                if (canonical.equals("ul") || canonical.equals("ol")) {
+                    lineBreak(out);
+                }
+                out.append('<').append(canonical).append('>');
+                open.push(canonical);
             }
         }
         while (!open.isEmpty()) {
@@ -191,12 +218,83 @@ public final class RichText {
     }
 
     private static void closeTag(Deque<String> open, StringBuilder out, String name) {
-        while (!open.isEmpty() && !open.peek().equals(name)) {
+        String target = resolveOpen(open, name);
+        if (target == null) {
+            // The element was dropped on the way in, so its close closes nothing.
+            return;
+        }
+        while (!open.isEmpty() && !open.peek().equals(target)) {
             out.append("</").append(open.pop()).append('>');
         }
         if (!open.isEmpty()) {
             out.append("</").append(open.pop()).append('>');
         }
+    }
+
+    private static String resolveOpen(Deque<String> open, String name) {
+        if (open.contains(name)) {
+            return name;
+        }
+        for (String alt : SYNONYMS.getOrDefault(name, List.of())) {
+            if (open.contains(alt)) {
+                return alt;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Maps a kept tag onto the single spelling that is stored: {@code strong} is
+     * written as {@code b}, {@code em} as {@code i}, and a list is written as the
+     * kind its {@code data-list} attribute names, so the bullet list an editor
+     * encodes as {@code <ol data-list="bullet">} is stored as {@code <ul>}.
+     */
+    private static String canonical(String name, String kind) {
+        return switch (name) {
+            case "strong" -> "b";
+            case "em" -> "i";
+            case "ol" -> "bullet".equals(kind) ? "ul" : "ol";
+            case "ul" -> "ordered".equals(kind) ? "ol" : "ul";
+            default -> name;
+        };
+    }
+
+    /**
+     * Returns the list kind the items name, so an {@code <ol>} whose items say
+     * {@code data-list="bullet"} is stored as the unordered list it really is.
+     */
+    private static String listKindInside(List<Tok> toks, int from) {
+        for (int i = from + 1; i < toks.size(); i++) {
+            if (toks.get(i) instanceof Tag tag) {
+                if (tag.close() && (tag.name().equals("ol") || tag.name().equals("ul"))) {
+                    return null;
+                }
+                if (tag.name().equals("li")) {
+                    String kind = listKind(tag.attrs());
+                    if (kind != null) {
+                        return kind;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String listKind(String attrs) {
+        if (attrs == null || attrs.isEmpty()) {
+            return null;
+        }
+        Matcher m = DATA_LIST.matcher(attrs);
+        return m.find() ? m.group(1).toLowerCase(Locale.ROOT) : null;
+    }
+
+    /** Puts the next block on its own line without opening with a blank one. */
+    private static void lineBreak(StringBuilder out) {
+        int n = out.length();
+        if (n == 0 || (n >= 5 && "<br/>".contentEquals(out.subSequence(n - 5, n)))) {
+            return;
+        }
+        out.append("<br/>");
     }
 
     /** Accumulates the formatted runs of a single node body. */
@@ -342,7 +440,11 @@ public final class RichText {
     }
 
     private static int parseColor(String value) {
-        if (value.startsWith("#")) {
+        String v = value.trim();
+        if (v.regionMatches(true, 0, "rgb", 0, 3)) {
+            return parseRgb(v);
+        }
+        if (v.startsWith("#")) {
             String hex = value.substring(1);
             if (hex.length() == 3) {
                 hex = "" + hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1)
@@ -375,5 +477,31 @@ public final class RichText {
 
     private static String hex(int rgb) {
         return String.format("#%06x", rgb & 0xFFFFFF);
+    }
+
+    /** Reads {@code rgb(r, g, b)} or {@code rgba(r, g, b, a)}, ignoring alpha. */
+    private static int parseRgb(String value) {
+        int open = value.indexOf('(');
+        int close = value.lastIndexOf(')');
+        if (open < 0 || close <= open) {
+            return 0;
+        }
+        String[] parts = value.substring(open + 1, close).split(",");
+        if (parts.length < 3) {
+            return 0;
+        }
+        try {
+            return (channel(parts[0]) << 16) | (channel(parts[1]) << 8) | channel(parts[2]);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static int channel(String raw) {
+        String part = raw.trim();
+        float value = part.endsWith("%")
+                ? Float.parseFloat(part.substring(0, part.length() - 1)) * 255f / 100f
+                : Float.parseFloat(part);
+        return Math.max(0, Math.min(255, Math.round(value)));
     }
 }
