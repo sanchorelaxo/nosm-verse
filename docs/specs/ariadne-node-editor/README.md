@@ -313,6 +313,15 @@ D7. The 67 character media page budget stands. Long narrative is not a
    is a generated text image shown by the in-world viewer, which is a new
    feature with its own contract, not a number on this page.
 
+D8. Scene is the eighth asset type, region scoped. Its value is an OAR file
+   name (`*.oar` or `*.tgz`) with no in world target, because the scene loads
+   on the region, not on an object. Operators keep snapshots in one folder
+   named by `ARIADNE_OAR_DIR` (default `/home/rjodouin/Downloads/OARS`), and
+   every scene is capped by the `oarMaxMb` instance setting (default 80,
+   bounds 1..10240). Each archive carries a preview image in the folder's
+   `images/` subdir. In-world OAR load/save is deferred to a separate slice;
+   Scene is authored the same way as every other asset type today.
+
 ## 9. Questions, answered
 
 O1. `maxOptions` default 9. Confirmed. Bounded 1 to 20 in the settings page.
@@ -336,6 +345,7 @@ O3. Ceiling kept. See D7 for the image idea, parked as a non goal.
 - `features/11-import-olab-map.feature`
 - `features/12-editor-workspace.feature`
 - `features/13-instance-settings.feature`
+- `features/14-scene-assets.feature`
 
 ## 11. Validating this spec
 

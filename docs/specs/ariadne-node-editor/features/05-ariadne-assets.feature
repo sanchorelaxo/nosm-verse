@@ -18,6 +18,7 @@ Feature: Ariadne asset assignment
       | VPDText       | VPD    |
       | VPDImage      | VPD    |
       | VPDMedia      | VPD    |
+      | Scene         | Scene  |
 
   Scenario: Attach the first asset
     When I attach an asset to node 1 with
