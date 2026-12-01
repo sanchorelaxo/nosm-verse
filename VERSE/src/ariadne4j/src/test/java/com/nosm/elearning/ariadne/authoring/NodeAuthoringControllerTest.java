@@ -107,6 +107,20 @@ class NodeAuthoringControllerTest {
            .andExpect(jsonPath("$.text", is("Mr Bell, 58.")));
     }
 
+    @Test void text_short_in_raw_length_but_long_escaped_is_refused() throws Exception {
+        givenMap("chest-pain-101");
+        givenStart("chest-pain-101", "Mr Bell, 58.");
+        // 34 spaces: raw length 34 (under 67) but each space escapes to %20, so
+        // the escaped length is 102. The budget must be the escaped length.
+        String spaces = " ".repeat(34);
+        mvc.perform(patch("/api/authoring/maps/chest-pain-101/nodes/1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"" + spaces + "\",\"revision\":1}"))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.error", containsString("67 character media page budget")));
+        mvc.perform(get("/api/authoring/maps/chest-pain-101/nodes/1"))
+           .andExpect(jsonPath("$.text", is("Mr Bell, 58.")));
+    }
+
     @Test void long_text_is_accepted_when_the_image_mode_is_on() throws Exception {
         givenMap("chest-pain-101");
         givenStart("chest-pain-101", "Mr Bell, 58.");
