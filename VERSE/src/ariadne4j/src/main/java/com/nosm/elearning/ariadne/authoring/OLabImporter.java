@@ -14,9 +14,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Carries an existing OpenLabyrinth map into the authoring store as a fresh
@@ -138,20 +140,63 @@ public class OLabImporter {
      * at the new node whose source id was {@code s}. A dry run reports what
      * would be created and touches nothing; a duplicate slug is left to
      * {@link MapStore#createMap}, which refuses it with a 409.
+     *
+     * <p>The whole graph is validated in memory before the first store write, so
+     * a link the store would reject (an empty label, an END-node source, a
+     * self-link) leaves nothing behind: the request fails with a 422 and no
+     * half-built map. A declared target that does not resolve to an imported
+     * node is reported as unsupported and its link is skipped, rather than being
+     * silently materialized as an open (targetless) link; a genuinely targetless
+     * declared link still imports as an open link.
      */
     public ImportReport materialize(MapStore store, ParsedGraph graph, boolean dryRun) {
         String slug = Slug.of(graph.name());
+        List<ParsedNode> nodes = graph.nodes();
+        Integer startSource = startSourceId(nodes);
+
+        Set<Integer> sourceIds = new HashSet<>();
+        Map<Integer, NodeType> typeBySource = new LinkedHashMap<>();
+        for (ParsedNode node : nodes) {
+            sourceIds.add(node.sourceId());
+            boolean isStart = startSource != null && startSource == node.sourceId();
+            typeBySource.put(node.sourceId(), isStart ? NodeType.START : node.type());
+        }
+
+        List<String> unsupported = new ArrayList<>(graph.unsupported());
+        List<ParsedLink> linksToCreate = new ArrayList<>();
+        for (ParsedNode node : nodes) {
+            NodeType fromType = typeBySource.get(node.sourceId());
+            for (ParsedLink link : node.links()) {
+                if (link.label() == null || link.label().isEmpty()) {
+                    throw AuthoringException.unprocessable("the link label is required");
+                }
+                if (fromType == NodeType.END) {
+                    throw AuthoringException.unprocessable("an end node has no options");
+                }
+                Integer to = link.toSourceId();
+                if (to != null) {
+                    if (to.equals(node.sourceId())) {
+                        throw AuthoringException.unprocessable("a link cannot point at its own node");
+                    }
+                    if (!sourceIds.contains(to)) {
+                        unsupported.add("link: " + link.label() + " from node " + node.sourceId()
+                                + " targets node " + to + ", which is not in the file");
+                        continue;
+                    }
+                }
+                linksToCreate.add(link);
+            }
+        }
+
         if (dryRun) {
-            return new ImportReport(slug, graph.nodes().size(), countLinks(graph), graph.unsupported());
+            return new ImportReport(slug, nodes.size(), linksToCreate.size(), unsupported);
         }
 
         store.createMap(graph.name(), graph.summary(), IMPORT_AUTHOR);
 
-        Integer startSource = startSourceId(graph.nodes());
         Map<Integer, Integer> idBySource = new LinkedHashMap<>();
-        for (ParsedNode node : graph.nodes()) {
-            boolean isStart = startSource != null && startSource == node.sourceId();
-            NodeType type = isStart ? NodeType.START : node.type();
+        for (ParsedNode node : nodes) {
+            NodeType type = typeBySource.get(node.sourceId());
             MapNode created = store.createNode(slug, node.title(), node.text(), type, 0, 0);
             idBySource.put(node.sourceId(), created.id());
         }
@@ -159,24 +204,12 @@ public class OLabImporter {
             store.setStartNode(slug, idBySource.get(startSource));
         }
 
-        int created = 0;
-        for (ParsedNode node : graph.nodes()) {
-            for (ParsedLink link : node.links()) {
-                Integer from = idBySource.get(link.fromSourceId());
-                Integer to = link.toSourceId() == null ? null : idBySource.get(link.toSourceId());
-                store.addLink(slug, from, to, link.label());
-                created++;
-            }
+        for (ParsedLink link : linksToCreate) {
+            Integer from = idBySource.get(link.fromSourceId());
+            Integer to = link.toSourceId() == null ? null : idBySource.get(link.toSourceId());
+            store.addLink(slug, from, to, link.label());
         }
-        return new ImportReport(slug, graph.nodes().size(), created, graph.unsupported());
-    }
-
-    private int countLinks(ParsedGraph graph) {
-        int count = 0;
-        for (ParsedNode node : graph.nodes()) {
-            count += node.links().size();
-        }
-        return count;
+        return new ImportReport(slug, nodes.size(), linksToCreate.size(), unsupported);
     }
 
     /** The source id that becomes the start node: the first typed start, else the first node. */

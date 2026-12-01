@@ -158,6 +158,66 @@ class ImportControllerTest {
         mvc.perform(get("/api/authoring/maps")).andExpect(jsonPath("$", hasSize(0)));
     }
 
+    @Test void a_link_with_an_unknown_target_is_reported_not_materialized_as_an_open_link() throws Exception {
+        String json = "{\"name\":\"Dangling\",\"nodes\":["
+                + "{\"id\":1,\"title\":\"Start\",\"text\":\"t\",\"type\":\"start\","
+                + "\"links\":[{\"targetId\":99,\"label\":\"Nowhere\",\"order\":1}]},"
+                + "{\"id\":2,\"title\":\"End\",\"text\":\"t\",\"type\":\"end\"}]}";
+        mvc.perform(post("/api/authoring/import").contentType(MediaType.APPLICATION_JSON)
+                .content(importBody("dangling.json", json, null)))
+           .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.slug", is("dangling")))
+           .andExpect(jsonPath("$.nodes", is(2)))
+           .andExpect(jsonPath("$.links", is(0)))
+           .andExpect(jsonPath("$.unsupported[?(@ =~ /.*Nowhere.*/)]", hasSize(1)));
+        // The dangling link was reported, not silently turned into an open link.
+        mvc.perform(get("/api/authoring/maps/dangling/nodes/1/links"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test void a_targetless_link_imports_as_an_open_link() throws Exception {
+        String json = "{\"name\":\"Open ended\",\"nodes\":["
+                + "{\"id\":1,\"title\":\"Start\",\"text\":\"t\",\"type\":\"start\","
+                + "\"links\":[{\"label\":\"Decide later\",\"order\":1}]},"
+                + "{\"id\":2,\"title\":\"End\",\"text\":\"t\",\"type\":\"end\"}]}";
+        mvc.perform(post("/api/authoring/import").contentType(MediaType.APPLICATION_JSON)
+                .content(importBody("open-ended.json", json, null)))
+           .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.links", is(1)));
+        mvc.perform(get("/api/authoring/maps/open-ended/nodes/1/links"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$", hasSize(1)))
+           .andExpect(jsonPath("$[0].label", is("Decide later")))
+           .andExpect(jsonPath("$[0].targetRef").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test void a_link_the_store_would_reject_creates_nothing() throws Exception {
+        // An empty label is refused by the store's addLink; the import must
+        // validate the whole graph first so no half-built map is left behind.
+        String json = "{\"name\":\"Atomic\",\"nodes\":["
+                + "{\"id\":1,\"title\":\"Start\",\"text\":\"t\",\"type\":\"start\","
+                + "\"links\":[{\"targetId\":2,\"label\":\"\",\"order\":1}]},"
+                + "{\"id\":2,\"title\":\"End\",\"text\":\"t\",\"type\":\"end\"}]}";
+        mvc.perform(post("/api/authoring/import").contentType(MediaType.APPLICATION_JSON)
+                .content(importBody("atomic.json", json, null)))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.error", containsString("the link label is required")));
+        mvc.perform(get("/api/authoring/maps")).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test void a_link_from_an_end_node_creates_nothing() throws Exception {
+        String json = "{\"name\":\"End source\",\"nodes\":["
+                + "{\"id\":1,\"title\":\"Start\",\"text\":\"t\",\"type\":\"start\"},"
+                + "{\"id\":2,\"title\":\"End\",\"text\":\"t\",\"type\":\"end\","
+                + "\"links\":[{\"targetId\":1,\"label\":\"Back\",\"order\":1}]}]}";
+        mvc.perform(post("/api/authoring/import").contentType(MediaType.APPLICATION_JSON)
+                .content(importBody("end-source.json", json, null)))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.error", containsString("an end node has no options")));
+        mvc.perform(get("/api/authoring/maps")).andExpect(jsonPath("$", hasSize(0)));
+    }
+
     private void importFixture(String fileName) throws Exception {
         mvc.perform(post("/api/authoring/import").contentType(MediaType.APPLICATION_JSON)
                 .content(importBody(fileName, fixture(fileName), null)))

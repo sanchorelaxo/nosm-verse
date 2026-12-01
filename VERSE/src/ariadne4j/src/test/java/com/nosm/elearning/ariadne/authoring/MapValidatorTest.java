@@ -86,6 +86,31 @@ class MapValidatorTest {
             .extracting(ValidationError::nodeId).containsExactly(1);
     }
 
+    @Test void a_targetless_link_is_an_open_link_not_a_missing_target() {
+        DraftMap d = draftWith(
+            map(1),
+            nodes(node(1, NodeType.START), node(2, NodeType.END)),
+            links(link(1, 1, null, 1), link(2, 1, 2, 2))
+        );
+        List<ValidationError> errors = validator(MapStatus.DRAFT, "off").validate(d);
+        assertThat(errors).extracting(ValidationError::code).doesNotContain("missing-target");
+    }
+
+    @Test void deleting_a_link_leaves_no_order_gap_so_the_map_stays_publishable() {
+        InMemoryMapStore store = new InMemoryMapStore();
+        store.createMap("Chest pain 101", "", "author");
+        store.createNode("chest-pain-101", "Arrival", "short text", NodeType.START, 0, 0);
+        store.createNode("chest-pain-101", "ECG", "short text", NodeType.END, 0, 0);
+        store.addLink("chest-pain-101", 1, 2, "Ask about radiation");
+        MapLink middle = store.addLink("chest-pain-101", 1, 2, "Start oxygen");
+        store.addLink("chest-pain-101", 1, 2, "Order ECG");
+        store.deleteLink("chest-pain-101", middle.id());
+
+        List<ValidationError> errors = validator(MapStatus.DRAFT, "off")
+                .validate(store.draft("chest-pain-101").orElseThrow());
+        assertThat(errors).extracting(ValidationError::code).doesNotContain("link-order-gap");
+    }
+
     @Test void every_fault_is_reported_at_once_each_naming_its_node() {
         DraftMap d = draftWith(
             map(1),

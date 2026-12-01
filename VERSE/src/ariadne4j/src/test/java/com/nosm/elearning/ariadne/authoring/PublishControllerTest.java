@@ -120,6 +120,17 @@ class PublishControllerTest {
            .andExpect(jsonPath("$.status", is("DRAFT")));
     }
 
+    @Test void a_map_with_a_targetless_open_link_publishes() throws Exception {
+        givenMap("chest-pain-101");
+        store.createNode("chest-pain-101", "Node 1", "short text", NodeType.START, 0, 0);
+        store.createNode("chest-pain-101", "Node 2", "short text", NodeType.END, 0, 0);
+        store.addLink("chest-pain-101", 1, null, "Decide later");
+        store.addLink("chest-pain-101", 1, 2, "Go on");
+        mvc.perform(post("/api/authoring/maps/chest-pain-101/publish"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.status", is("PUBLISHED")));
+    }
+
     /** A valid chain: node 1 is the start, node {@code nodeCount} is the end. */
     private void givenValidMap(String slug, int nodeCount) {
         store.createMap(slug, "", "author");

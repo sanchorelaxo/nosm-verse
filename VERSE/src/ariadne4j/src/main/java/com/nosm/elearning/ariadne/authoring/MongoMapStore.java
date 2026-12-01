@@ -348,8 +348,10 @@ public class MongoMapStore implements MapStore {
     @Override
     public void deleteLink(String slug, int linkId) {
         State s = require(slug);
-        requireLink(s, linkId);
+        MapLink removed = requireLink(s, linkId);
         s.links.remove(linkId);
+        // Renumber the survivors of the from-node 1..n; each link keeps its id.
+        renumberLinks(s, removed.fromNodeId());
         save(s);
     }
 
@@ -886,8 +888,33 @@ public class MongoMapStore implements MapStore {
     }
 
     private void dropLinksAt(State s, int nodeId) {
+        Set<Integer> affectedFrom = new HashSet<>();
+        for (MapLink l : s.links.values()) {
+            if (l.fromNodeId() != nodeId && l.toNodeId() != null && l.toNodeId() == nodeId) {
+                affectedFrom.add(l.fromNodeId());
+            }
+        }
         s.links.values().removeIf(l -> l.fromNodeId() == nodeId
                 || (l.toNodeId() != null && l.toNodeId() == nodeId));
+        // A dropped incoming link leaves a gap in its source's outgoing order;
+        // renumber each source that survived the delete 1..n.
+        for (int from : affectedFrom) {
+            if (s.nodes.containsKey(from)) {
+                renumberLinks(s, from);
+            }
+        }
+    }
+
+    /** Renumbers the survivor links of {@code fromNodeId} to 1..n, keeping each id. */
+    private void renumberLinks(State s, int fromNodeId) {
+        List<MapLink> survivors = outgoingLinks(s, fromNodeId);
+        for (int i = 0; i < survivors.size(); i++) {
+            MapLink l = survivors.get(i);
+            if (l.order() != i + 1) {
+                s.links.put(l.id(), new MapLink(l.id(), l.mapId(), l.fromNodeId(), l.toNodeId(),
+                        l.label(), i + 1, l.hidden(), l.condition(), l.score(), l.recordsAnswer()));
+            }
+        }
     }
 
     private String join(List<Integer> ids) {

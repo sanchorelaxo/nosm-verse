@@ -318,8 +318,10 @@ public class InMemoryMapStore implements MapStore {
     @Override
     public void deleteLink(String slug, int linkId) {
         require(slug);
-        requireLink(slug, linkId);
+        MapLink removed = requireLink(slug, linkId);
         linksById(slug).remove(linkId);
+        // Renumber the survivors of the from-node 1..n; each link keeps its id.
+        renumberLinks(slug, removed.fromNodeId());
     }
 
     @Override
@@ -771,8 +773,35 @@ public class InMemoryMapStore implements MapStore {
 
     /** Drops every link that starts or ends at the deleted {@code nodeId}. */
     private void dropLinksAt(String slug, int nodeId) {
-        linksById(slug).values().removeIf(l -> l.fromNodeId() == nodeId
+        LinkedHashMap<Integer, MapLink> all = linksById(slug);
+        Set<Integer> affectedFrom = new HashSet<>();
+        for (MapLink l : all.values()) {
+            if (l.fromNodeId() != nodeId && l.toNodeId() != null && l.toNodeId() == nodeId) {
+                affectedFrom.add(l.fromNodeId());
+            }
+        }
+        all.values().removeIf(l -> l.fromNodeId() == nodeId
                 || (l.toNodeId() != null && l.toNodeId() == nodeId));
+        // A dropped incoming link leaves a gap in its source's outgoing order;
+        // renumber each source that survived the delete 1..n.
+        for (int from : affectedFrom) {
+            if (nodes(slug).containsKey(from)) {
+                renumberLinks(slug, from);
+            }
+        }
+    }
+
+    /** Renumbers the survivor links of {@code fromNodeId} to 1..n, keeping each id. */
+    private void renumberLinks(String slug, int fromNodeId) {
+        LinkedHashMap<Integer, MapLink> all = linksById(slug);
+        List<MapLink> survivors = links(slug, fromNodeId);
+        for (int i = 0; i < survivors.size(); i++) {
+            MapLink l = survivors.get(i);
+            if (l.order() != i + 1) {
+                all.put(l.id(), new MapLink(l.id(), l.mapId(), l.fromNodeId(), l.toNodeId(),
+                        l.label(), i + 1, l.hidden(), l.condition(), l.score(), l.recordsAnswer()));
+            }
+        }
     }
 
     private String join(List<Integer> ids) {

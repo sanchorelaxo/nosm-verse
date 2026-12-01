@@ -106,7 +106,9 @@ public class MapValidator {
                 continue;
             }
             Integer to = l.toNodeId();
-            if (to == null || !byId.containsKey(to)) {
+            // A null target is an open link, not a fault; only a non-null target
+            // that is not in the map is a missing target.
+            if (to != null && !byId.containsKey(to)) {
                 errors.add(new ValidationError("missing-target", l.fromNodeId(),
                         "a link from node " + l.fromNodeId()
                                 + " targets a node not in the map"));
