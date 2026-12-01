@@ -205,6 +205,22 @@ class NodeAuthoringControllerTest {
            .andExpect(jsonPath("$.error", containsString("changed since it was loaded")));
     }
 
+    @Test void the_nodes_of_a_map_are_listed_in_id_order() throws Exception {
+        givenMap("chest-pain-101");
+        givenStart("chest-pain-101", "Mr Bell, 58.");
+        givenMiddle("chest-pain-101", "ECG");
+        mvc.perform(get("/api/authoring/maps/chest-pain-101/nodes"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.length()", is(2)))
+           .andExpect(jsonPath("$[0].id", is(1)))
+           .andExpect(jsonPath("$[1].id", is(2)));
+    }
+
+    @Test void listing_nodes_of_a_missing_map_is_a_not_found() throws Exception {
+        mvc.perform(get("/api/authoring/maps/no-such-map/nodes"))
+           .andExpect(status().isNotFound());
+    }
+
     private void givenMap(String slug) throws Exception {
         mvc.perform(post("/api/authoring/maps").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"" + slug + "\",\"summary\":\"Rural ED triage\"}"))

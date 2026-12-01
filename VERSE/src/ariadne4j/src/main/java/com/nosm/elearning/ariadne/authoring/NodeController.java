@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Comparator;
+import java.util.List;
+
 /**
  * The node authoring surface under a map: create, read, edit, move, visit-once
  * and delete. The store owns ids, revisions and status codes; this controller
@@ -36,6 +39,15 @@ public class NodeController {
     public NodeController(MapStore store, SettingsStore settings) {
         this.store = store;
         this.settings = settings;
+    }
+
+    @GetMapping
+    public List<MapNode> list(@PathVariable String slug) {
+        return store.draft(slug)
+                .orElseThrow(() -> AuthoringException.notFound("map not found: " + slug))
+                .nodes().stream()
+                .sorted(Comparator.comparingInt(MapNode::id))
+                .toList();
     }
 
     @GetMapping("/{id}")
