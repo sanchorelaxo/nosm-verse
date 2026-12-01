@@ -350,3 +350,58 @@ The script parses every feature with the official Gherkin parser, requires
 exactly one Then block per scenario, rejects duplicate scenario names, and
 rejects option numbers outside 1 to 9. It exits non zero on any problem.
 
+## 12. Running against MongoDB
+
+The authoring API runs on either store, selected by `ariadne.store`:
+
+- `inmemory` (default) — `InMemoryMapStore`, no database, the only store the
+  test suite uses.
+- `mongo` — `MongoMapStore`, one document per map in the `ariadne_maps`
+  collection and a single current-map document in `ariadne_current`.
+
+The store contract is identical on both: the same typed `AuthoringException`
+statuses (404 unknown slug/revision/node, 409 duplicate slug, 422 invalid
+transition), link ids that are never reused, and a deep, frozen publish
+snapshot. `ariadne.mongo.uri` defaults to `mongodb://127.0.0.1:27017/ariadne`,
+so a local server needs no extra property.
+
+```
+# run the whole suite: green and Mongo-free (no client is built, no socket)
+mvn -B -o test
+
+# the one integration test, gated so the default suite never touches Mongo.
+# It is skipped unless ARIADNE_MONGO_TEST=true; when selected it reports
+# "Tests run: 1, Skipped: 1" without opening a socket.
+mvn -B -o -Dtest=MongoMapStoreIT test
+ARIADNE_MONGO_TEST=true mvn -B -o -Dtest=MongoMapStoreIT test   # real round trip
+
+# run the authoring API against a real local MongoDB
+ARIADNE_STORE=mongo mvn -B -o spring-boot:run
+```
+
+With the server up, a full authoring round trip over Mongo:
+
+```
+B=http://127.0.0.1:8080/ariadne
+curl -sX POST "$B/api/authoring/maps" -H 'Content-Type: application/json' \
+     -d '{"name":"Chest pain 101","summary":"A first aid scenario"}'
+curl -sX POST "$B/api/authoring/maps/chest-pain-101/nodes" -H 'Content-Type: application/json' \
+     -d '{"title":"Arrival","text":"Mr Bell, 58.","type":"START","x":0,"y":0}'
+curl -sX POST "$B/api/authoring/maps/chest-pain-101/nodes" -H 'Content-Type: application/json' \
+     -d '{"title":"Triage","text":"Take vitals.","type":"END","x":200,"y":0}'
+curl -sX POST "$B/api/authoring/maps/chest-pain-101/nodes/1/links" -H 'Content-Type: application/json' \
+     -d '{"toNodeId":2,"label":"Begin"}'
+curl -sX POST "$B/api/authoring/maps/chest-pain-101/validate"
+curl -sX POST "$B/api/authoring/maps/chest-pain-101/publish"
+curl -sX POST "$B/api/authoring/current" -H 'Content-Type: application/json' \
+     -d '{"slug":"chest-pain-101"}'
+curl -s  "$B/api/map/chest-pain-101/node/1"        # the runtime node XML
+```
+
+The legacy eager `MongoClient` bean is `@Lazy`, and its mere presence makes
+Spring Boot's `MongoAutoConfiguration` back off. Nothing injects a
+`MongoClient`, so the bean is never built and no socket opens in the test
+suite; the `mongo` store builds its own client from `ariadne.mongo.uri` only
+when selected.
+
+

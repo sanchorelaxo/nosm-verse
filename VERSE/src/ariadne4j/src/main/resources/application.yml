@@ -32,6 +32,8 @@ ariadne:
   version: 2.0.0
   environment: ${ENVIRONMENT:development}
   store: ${ARIADNE_STORE:inmemory}
+  mongo:
+    uri: ${ARIADNE_MONGO_URI:mongodb://127.0.0.1:27017/ariadne}
   session:
     ttl-hours: 1
     max-concurrent: 1000
