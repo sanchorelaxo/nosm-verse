@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<labyrinth name="Legacy labyrinth v3" summary="Imported from a labyrinth v3 file">
+  <node id="1" title="Root" type="start">
+    <text>Welcome to the labyrinth.</text>
+    <link target="2" label="Enter" order="1"/>
+  </node>
+  <node id="2" title="Hall" type="middle">
+    <text>A long hall.</text>
+    <link target="3" label="North" order="1"/>
+    <link target="4" label="East" order="2"/>
+  </node>
+  <node id="3" title="Chamber" type="middle">
+    <text>A cold chamber.</text>
+    <link target="5" label="Open the door" order="1"/>
+  </node>
+  <node id="4" title="Library" type="middle">
+    <text>Dusty shelves.</text>
+    <link target="6" label="Read the tome" order="1"/>
+  </node>
+  <node id="5" title="Cellar" type="middle">
+    <text>Dark and damp.</text>
+    <link target="8" label="Climb out" order="1"/>
+  </node>
+  <node id="6" title="Turret" type="middle">
+    <text>A high window.</text>
+    <link target="7" label="Signal" order="1"/>
+  </node>
+  <node id="7" title="Gate" type="middle">
+    <text>The way out.</text>
+    <link target="8" label="Leave" order="1"/>
+  </node>
+  <node id="8" title="Beyond" type="end">
+    <text>You are free.</text>
+  </node>
+</labyrinth>

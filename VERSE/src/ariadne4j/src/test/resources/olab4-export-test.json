@@ -1,0 +1,66 @@
+{
+  "name": "Chest pain 101",
+  "summary": "Rural ED triage, imported from an OLab4 export",
+  "nodes": [
+    {
+      "id": 1,
+      "title": "Arrival",
+      "text": "Mr Bell, 58.",
+      "type": "start",
+      "links": [
+        { "targetId": 2, "label": "Wait and observe", "order": 1 },
+        { "targetId": 5, "label": "Assess airway", "order": 2 }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Triage",
+      "text": "Vitals first.",
+      "type": "middle",
+      "links": [
+        { "targetId": 3, "label": "Give oxygen", "order": 1 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "ECG",
+      "text": "12 lead in progress.",
+      "type": "middle",
+      "links": [
+        { "targetId": 8, "label": "Interpret ECG", "order": 1 },
+        { "targetId": 13, "label": "Refer to CCU", "order": 2 }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Airway",
+      "text": "Check patency.",
+      "type": "middle",
+      "links": [
+        { "targetId": 8, "label": "IV access", "order": 1 }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Diagnosis",
+      "text": "STEMI confirmed.",
+      "type": "middle",
+      "links": [
+        { "targetId": 13, "label": "Admit", "order": 1 }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Disposition",
+      "text": "Transferred to CCU.",
+      "type": "end",
+      "links": []
+    }
+  ],
+  "questionBanks": [
+    { "name": "SJT chest pain" }
+  ],
+  "lightningRules": [
+    { "name": "audio cue" }
+  ]
+}
