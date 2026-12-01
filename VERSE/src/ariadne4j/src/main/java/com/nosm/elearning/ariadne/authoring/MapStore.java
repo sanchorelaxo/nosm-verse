@@ -59,4 +59,27 @@ public interface MapStore {
 
     /** Removes a link. The survivors keep their order and renumber at render. */
     void deleteLink(String slug, int linkId);
+
+    /**
+     * Adds an ordered Ariadne asset to {@code nodeId}. The id is the map's next
+     * asset id and only ever increases, so a deleted id is never reused; the
+     * order is the node's current maximum order plus one. An unknown type, an
+     * empty or over-long value, an over-long name, an {@code SL*} type without a
+     * target, a second screen media asset and a thirteenth asset are all refused.
+     * A {@code VPD*} type is stored with a null target.
+     */
+    NodeAsset addAsset(String slug, int nodeId, String type, String name, String value, String target);
+
+    /** The node's assets in authoring order (ascending {@code order}). */
+    List<NodeAsset> assets(String slug, int nodeId);
+
+    /**
+     * Rewrites the node's asset orders from {@code idsInOrder} (position i gets
+     * order i + 1). The list must be a permutation of the node's asset ids.
+     * Returns the first asset in the new order, or null when the node has none.
+     */
+    NodeAsset reorderAssets(String slug, int nodeId, List<Integer> idsInOrder);
+
+    /** Removes an asset and renumbers the survivors' order 1..n. */
+    void removeAsset(String slug, int nodeId, int assetId);
 }

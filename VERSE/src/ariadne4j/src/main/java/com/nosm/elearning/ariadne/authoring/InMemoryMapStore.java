@@ -17,18 +17,30 @@ import java.util.UUID;
  * so insertion order is stable. It is the only implementation tests use, so no
  * test needs MongoDB.
  *
- * <p>The maps, their nodes, their links and the per-map id counters live here;
- * assets arrive in a later task. A per-map node id is the next integer for that
- * map (starting at 1), so a second map's first node is also 1. Link ids follow
- * the same shape but are never reused: the counter only increases.
+ * <p>The maps, their nodes, their links, their assets and the per-map id
+ * counters live here. A per-map node id is the next integer for that
+ * map (starting at 1), so a second map's first node is also 1. Link and asset
+ * ids follow the same shape but are never reused: the counter only increases.
  */
 public class InMemoryMapStore implements MapStore {
+
+    /** Every asset type an author may write, in the order the error lists them. */
+    private static final List<String> ASSET_TYPES = List.of("SLAnimation", "SLSound",
+            "SLObject", "SLNotecard", "VPDText", "VPDImage", "VPDMedia");
+
+    /** The VPD kinds, which need no target; everything else is an SL kind. */
+    private static final Set<String> VPD_TYPES = Set.of("VPDText", "VPDImage", "VPDMedia");
+
+    /** The two VPD kinds that drive the shared screen and are mutually exclusive. */
+    private static final Set<String> SCREEN_TYPES = Set.of("VPDImage", "VPDMedia");
 
     private final Map<String, AuthoringMap> bySlug = new LinkedHashMap<>();
     private final Map<String, LinkedHashMap<Integer, MapNode>> nodesByMap = new LinkedHashMap<>();
     private final Map<String, Integer> nextNodeId = new LinkedHashMap<>();
     private final Map<String, LinkedHashMap<Integer, MapLink>> linksByMap = new LinkedHashMap<>();
     private final Map<String, Integer> nextLinkId = new LinkedHashMap<>();
+    private final Map<String, LinkedHashMap<Integer, NodeAsset>> assetsByMap = new LinkedHashMap<>();
+    private final Map<String, Integer> nextAssetId = new LinkedHashMap<>();
 
     @Override
     public Optional<AuthoringMap> map(String slug) {
@@ -81,7 +93,11 @@ public class InMemoryMapStore implements MapStore {
                 newName, source.summary(), null, MapStatus.DRAFT, 1, false,
                 source.createdBy(), now, now);
         bySlug.put(newSlug, copy);
-        return copy;
+        // Deep-copy the graph so a copy is self-contained: nodes, links and
+        // assets all get fresh per-map ids that collide with neither the source
+        // nor each other, and the source is left untouched.
+        copyGraph(slug, newSlug, source, copy);
+        return bySlug.get(newSlug);
     }
 
     @Override
@@ -275,6 +291,103 @@ public class InMemoryMapStore implements MapStore {
         linksById(slug).remove(linkId);
     }
 
+    @Override
+    public NodeAsset addAsset(String slug, int nodeId, String type, String name,
+                              String value, String target) {
+        require(slug);
+        requireNode(slug, nodeId);
+        if (type == null || !ASSET_TYPES.contains(type)) {
+            throw AuthoringException.unprocessable("unknown asset type " + type
+                    + "; valid types are " + String.join(", ", ASSET_TYPES));
+        }
+        if (value == null || value.isEmpty()) {
+            throw AuthoringException.unprocessable("the asset value is required");
+        }
+        if (value.length() > 1024) {
+            throw AuthoringException.unprocessable("the asset value may not exceed 1024 characters");
+        }
+        if (name != null && name.length() > 64) {
+            throw AuthoringException.unprocessable("the asset name may not exceed 64 characters");
+        }
+        String storedTarget = target;
+        if (VPD_TYPES.contains(type)) {
+            // A VPD asset drives the page itself and needs no in-world object.
+            storedTarget = null;
+        } else if (target == null || target.isEmpty()) {
+            throw AuthoringException.unprocessable("an SL asset needs a target");
+        }
+        if (SCREEN_TYPES.contains(type) && hasScreenMedia(slug, nodeId)) {
+            throw AuthoringException.unprocessable("only one screen media asset is allowed");
+        }
+        if (assets(slug, nodeId).size() >= 12) {
+            throw AuthoringException.unprocessable("a node may hold at most twelve assets");
+        }
+        int id = nextAssetId.merge(slug, 1, Integer::sum);
+        int order = maxAssetOrder(slug, nodeId) + 1;
+        NodeAsset asset = new NodeAsset(id, nodeId, type, name, value, storedTarget, order);
+        assetsById(slug).put(id, asset);
+        return asset;
+    }
+
+    @Override
+    public List<NodeAsset> assets(String slug, int nodeId) {
+        require(slug);
+        requireNode(slug, nodeId);
+        List<NodeAsset> out = new ArrayList<>();
+        for (NodeAsset a : assetsById(slug).values()) {
+            if (a.nodeId() == nodeId) {
+                out.add(a);
+            }
+        }
+        out.sort(Comparator.comparingInt(NodeAsset::order));
+        return out;
+    }
+
+    @Override
+    public NodeAsset reorderAssets(String slug, int nodeId, List<Integer> idsInOrder) {
+        require(slug);
+        requireNode(slug, nodeId);
+        List<Integer> currentIds = new ArrayList<>();
+        for (NodeAsset a : assets(slug, nodeId)) {
+            currentIds.add(a.id());
+        }
+        if (idsInOrder == null || !isPermutation(currentIds, idsInOrder)) {
+            throw AuthoringException.unprocessable(
+                    "the reorder must be a permutation of the node's assets");
+        }
+        LinkedHashMap<Integer, NodeAsset> all = assetsById(slug);
+        NodeAsset first = null;
+        for (int i = 0; i < idsInOrder.size(); i++) {
+            NodeAsset a = all.get(idsInOrder.get(i));
+            NodeAsset reordered = new NodeAsset(a.id(), a.nodeId(), a.type(), a.name(),
+                    a.value(), a.target(), i + 1);
+            all.put(a.id(), reordered);
+            if (i == 0) {
+                first = reordered;
+            }
+        }
+        return first;
+    }
+
+    @Override
+    public void removeAsset(String slug, int nodeId, int assetId) {
+        require(slug);
+        requireNode(slug, nodeId);
+        NodeAsset a = assetsById(slug).get(assetId);
+        if (a == null || a.nodeId() != nodeId) {
+            throw AuthoringException.notFound("asset not found: " + assetId);
+        }
+        assetsById(slug).remove(assetId);
+        // Renumber the survivors 1..n so the authored order stays contiguous.
+        LinkedHashMap<Integer, NodeAsset> all = assetsById(slug);
+        List<NodeAsset> survivors = assets(slug, nodeId);
+        for (int i = 0; i < survivors.size(); i++) {
+            NodeAsset s = survivors.get(i);
+            all.put(s.id(), new NodeAsset(s.id(), s.nodeId(), s.type(), s.name(),
+                    s.value(), s.target(), i + 1));
+        }
+    }
+
     private AuthoringMap setStartNodeValue(String slug, AuthoringMap m, Integer nodeId) {
         AuthoringMap updated = new AuthoringMap(m.id(), m.slug(), m.name(), m.summary(),
                 nodeId, m.status(), m.revision(), m.current(), m.createdBy(),
@@ -289,6 +402,92 @@ public class InMemoryMapStore implements MapStore {
 
     private LinkedHashMap<Integer, MapLink> linksById(String slug) {
         return linksByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
+    }
+
+    private LinkedHashMap<Integer, NodeAsset> assetsById(String slug) {
+        return assetsByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
+    }
+
+    private int maxAssetOrder(String slug, int nodeId) {
+        int max = 0;
+        for (NodeAsset a : assetsById(slug).values()) {
+            if (a.nodeId() == nodeId && a.order() > max) {
+                max = a.order();
+            }
+        }
+        return max;
+    }
+
+    /** Whether the node already holds a screen media asset ({@code VPDImage}/{@code VPDMedia}). */
+    private boolean hasScreenMedia(String slug, int nodeId) {
+        for (NodeAsset a : assetsById(slug).values()) {
+            if (a.nodeId() == nodeId && SCREEN_TYPES.contains(a.type())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Copies the source map's nodes, links and assets onto the fresh {@code newSlug}.
+     * Node ids are renumbered 1..n in the source's insertion order; links and assets
+     * get fresh per-map ids and their endpoints remapped to the new node ids. The
+     * start node is remapped too, and the source is left untouched.
+     */
+    private void copyGraph(String sourceSlug, String newSlug, AuthoringMap source, AuthoringMap copy) {
+        Map<Integer, Integer> nodeIdMap = new LinkedHashMap<>();
+        LinkedHashMap<Integer, MapNode> sourceNodes = nodesByMap.get(sourceSlug);
+        LinkedHashMap<Integer, MapNode> targetNodes = nodes(newSlug);
+        int nodeId = 0;
+        if (sourceNodes != null) {
+            for (MapNode n : sourceNodes.values()) {
+                int fresh = ++nodeId;
+                targetNodes.put(fresh, new MapNode(fresh, copy.id(), n.title(), n.text(),
+                        n.type(), n.x(), n.y(), n.visitOnce(), n.revision(), n.updatedAt()));
+                nodeIdMap.put(n.id(), fresh);
+            }
+        }
+        if (nodeId > 0) {
+            nextNodeId.put(newSlug, nodeId);
+        }
+        Integer remappedStart = source.startNodeId() == null ? null : nodeIdMap.get(source.startNodeId());
+        if (remappedStart != null) {
+            setStartNodeValue(newSlug, bySlug.get(newSlug), remappedStart);
+        }
+
+        LinkedHashMap<Integer, MapLink> sourceLinks = linksByMap.get(sourceSlug);
+        LinkedHashMap<Integer, MapLink> targetLinks = linksById(newSlug);
+        int linkId = 0;
+        if (sourceLinks != null) {
+            for (MapLink l : sourceLinks.values()) {
+                int fresh = ++linkId;
+                Integer to = l.toNodeId() == null ? null : nodeIdMap.get(l.toNodeId());
+                targetLinks.put(fresh, new MapLink(fresh, copy.id(),
+                        nodeIdMap.get(l.fromNodeId()), to, l.label(), l.order(), l.hidden(),
+                        l.condition(), l.score(), l.recordsAnswer()));
+            }
+        }
+        if (linkId > 0) {
+            nextLinkId.put(newSlug, linkId);
+        }
+
+        LinkedHashMap<Integer, NodeAsset> sourceAssets = assetsByMap.get(sourceSlug);
+        LinkedHashMap<Integer, NodeAsset> targetAssets = assetsById(newSlug);
+        int assetId = 0;
+        if (sourceAssets != null) {
+            for (NodeAsset a : sourceAssets.values()) {
+                Integer mappedNode = nodeIdMap.get(a.nodeId());
+                if (mappedNode == null) {
+                    continue;
+                }
+                int fresh = ++assetId;
+                targetAssets.put(fresh, new NodeAsset(fresh, mappedNode, a.type(),
+                        a.name(), a.value(), a.target(), a.order()));
+            }
+        }
+        if (assetId > 0) {
+            nextAssetId.put(newSlug, assetId);
+        }
     }
 
     private MapNode requireNode(String slug, int nodeId) {
