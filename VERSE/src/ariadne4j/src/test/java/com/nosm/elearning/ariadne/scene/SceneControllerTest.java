@@ -23,6 +23,7 @@ import java.util.List;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = {"ariadne.oar.dir=target/test-scene-oar"})
 @AutoConfigureMockMvc
@@ -118,6 +119,8 @@ class SceneControllerTest {
                 .content("{\"filename\":\"../evil.oar\"}"))
            .andExpect(status().is(422))
            .andExpect(jsonPath("$.error").exists());
+        assertTrue(fake().commands.isEmpty(),
+                "the console must receive no command when the name is rejected up front");
     }
 
     @Test void load_rejects_a_missing_archive_with_422() throws Exception {
