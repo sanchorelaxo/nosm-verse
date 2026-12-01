@@ -65,11 +65,11 @@ class OpenSimConsoleClientTest {
         HttpServer s = startConsole(cmd, null, 200);
         try {
             String out = client(s, "u", "p", 0)
-                    .command("show object pos 0,0,0 256,256,4096");
+                    .command("show object pos <0,0,0> <256,256,4096>");
             assertThat(out).isEqualTo("hello\nworld");
             assertThat(cmd.get()).contains("ID=sid-1");
             assertThat(cmd.get()).contains(
-                    "COMMAND=show+object+pos+0%2C0%2C0+256%2C256%2C4096"); // '+' because urlencoded uses +
+                    "COMMAND=show+object+pos+%3C0%2C0%2C0%3E+%3C256%2C256%2C4096%3E");
         } finally {
             s.stop(0);
         }

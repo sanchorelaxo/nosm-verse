@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  */
 final class ShowObjectDiff {
 
-    static final String ENUMERATE = "show object pos 0,0,0 256,256,4096";
+    static final String ENUMERATE = "show object pos <0,0,0> <256,256,4096>";
 
     private static final Pattern UUID = Pattern.compile(
             "UUID\\s*:\\s*([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");

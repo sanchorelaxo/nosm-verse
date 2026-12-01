@@ -76,9 +76,9 @@ class SceneRegionServiceTest {
 
         assertThat(loaded).isEqualTo(1);
         assertThat(console.commands).containsExactly(
-                "show object pos 0,0,0 256,256,4096",
+                "show object pos <0,0,0> <256,256,4096>",
                 "load oar --merge \"" + oarDir.resolve("Lobby.oar").toAbsolutePath() + "\"",
-                "show object pos 0,0,0 256,256,4096");
+                "show object pos <0,0,0> <256,256,4096>");
         assertThat(new SceneLedger(oarDir).read("Lobby.oar"))
                 .containsExactly("33333333-3333-3333-3333-333333333333");
     }
