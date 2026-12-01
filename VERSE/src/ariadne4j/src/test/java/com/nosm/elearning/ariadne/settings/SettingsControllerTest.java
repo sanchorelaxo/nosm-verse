@@ -119,4 +119,14 @@ class SettingsControllerTest {
         mvc.perform(put("/api/settings/gNotInTheWhitelist").param("value", "x"))
            .andExpect(status().isNotFound());
     }
+
+    @Test
+    void the_scene_cap_is_written_and_read_back() throws Exception {
+        mvc.perform(put("/api/settings/oarMaxMb").param("value", "12"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("<setting name=\"oarMaxMb\" value=\"12\" />")));
+
+        mvc.perform(get("/api/settings"))
+           .andExpect(content().string(containsString("<setting name=\"oarMaxMb\" value=\"12\" />")));
+    }
 }

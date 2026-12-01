@@ -18,6 +18,7 @@ public final class SettingsRules {
     private static final String SECONDS = "textImageSeconds must be between 3 and 30";
     private static final String ABSOLUTE = "mediaBaseUrl must be an absolute http or https URL";
     private static final String NO_SLASH = "mediaBaseUrl must not end with a slash";
+    private static final String OAR_CAP = "oarMaxMb must be between 1 and 10240";
 
     private SettingsRules() {
     }
@@ -34,6 +35,8 @@ public final class SettingsRules {
                 return seconds(value);
             case "mediaBaseUrl":
                 return mediaBaseUrl(value);
+            case "oarMaxMb":
+                return bounded(value, 1, 10240, OAR_CAP);
             default:
                 return Optional.empty();
         }
@@ -58,6 +61,20 @@ public final class SettingsRules {
             }
         }
         return Optional.of(SECONDS);
+    }
+
+    private static Optional<String> bounded(String value, int low, int high, String error) {
+        if (value != null) {
+            try {
+                int parsed = Integer.parseInt(value.trim());
+                if (parsed >= low && parsed <= high) {
+                    return Optional.empty();
+                }
+            } catch (NumberFormatException ignored) {
+                // falls through to the refusal below
+            }
+        }
+        return Optional.of(error);
     }
 
     private static Optional<String> mediaBaseUrl(String value) {

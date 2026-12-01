@@ -33,6 +33,7 @@ public final class SettingsDefaults {
         m.put("textImageScale", "medium");
         m.put("textImageSeconds", "6");
         m.put("mediaBaseUrl", "");
+        m.put("oarMaxMb", "80");
         return m;
     }
 }

@@ -57,4 +57,17 @@ class SettingsRulesTest {
         assertThat(SettingsRules.errorFor("maxOptions", "9")).isEmpty();
         assertThat(SettingsRules.errorFor("gShowHUD", "TRUE")).isEmpty();
     }
+
+    @Test
+    void the_scene_cap_is_an_integer_inside_its_range() {
+        assertThat(SettingsRules.errorFor("oarMaxMb", "1")).isEmpty();
+        assertThat(SettingsRules.errorFor("oarMaxMb", "80")).isEmpty();
+        assertThat(SettingsRules.errorFor("oarMaxMb", "10240")).isEmpty();
+        assertThat(SettingsRules.errorFor("oarMaxMb", "0"))
+            .hasValue("oarMaxMb must be between 1 and 10240");
+        assertThat(SettingsRules.errorFor("oarMaxMb", "10241"))
+            .hasValue("oarMaxMb must be between 1 and 10240");
+        assertThat(SettingsRules.errorFor("oarMaxMb", "eighty"))
+            .hasValue("oarMaxMb must be between 1 and 10240");
+    }
 }
