@@ -34,4 +34,29 @@ public interface MapStore {
     void deleteNode(String slug, int nodeId, boolean confirm);
 
     AuthoringMap setStartNode(String slug, int nodeId);
+
+    /**
+     * Adds an ordered traversal link out of {@code fromNodeId}. The id is the
+     * map's next link id and only ever increases, so a deleted id is never
+     * reused; {@code order} is the node's current maximum order plus one. An
+     * end node, an empty or over-long label, a link onto its own node and a
+     * target outside the map are all refused.
+     */
+    MapLink addLink(String slug, int fromNodeId, Integer toNodeId, String label);
+
+    /** The node's outgoing links in authoring order (ascending {@code order}). */
+    List<MapLink> links(String slug, int fromNodeId);
+
+    /**
+     * Rewrites the node's link orders from {@code idsInOrder} (position i gets
+     * order i + 1). The list must be a permutation of the node's link ids.
+     * Returns the first link in the new order, or null when the node has none.
+     */
+    MapLink reorderLinks(String slug, int fromNodeId, List<Integer> idsInOrder);
+
+    /** Sets whether a link is offered, keeping its stored order and id. */
+    MapLink setLinkHidden(String slug, int linkId, boolean hidden);
+
+    /** Removes a link. The survivors keep their order and renumber at render. */
+    void deleteLink(String slug, int linkId);
 }

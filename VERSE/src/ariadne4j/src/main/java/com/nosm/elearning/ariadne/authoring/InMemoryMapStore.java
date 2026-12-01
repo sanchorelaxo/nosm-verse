@@ -2,11 +2,14 @@ package com.nosm.elearning.ariadne.authoring;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -14,28 +17,18 @@ import java.util.UUID;
  * so insertion order is stable. It is the only implementation tests use, so no
  * test needs MongoDB.
  *
- * <p>The maps, their nodes and the node id counters live here; links and assets
- * arrive in later tasks. A per-map node id is the next integer for that map
- * (starting at 1), so a second map's first node is also 1.
+ * <p>The maps, their nodes, their links and the per-map id counters live here;
+ * assets arrive in a later task. A per-map node id is the next integer for that
+ * map (starting at 1), so a second map's first node is also 1. Link ids follow
+ * the same shape but are never reused: the counter only increases.
  */
 public class InMemoryMapStore implements MapStore {
 
     private final Map<String, AuthoringMap> bySlug = new LinkedHashMap<>();
     private final Map<String, LinkedHashMap<Integer, MapNode>> nodesByMap = new LinkedHashMap<>();
     private final Map<String, Integer> nextNodeId = new LinkedHashMap<>();
-
-    // Links arrive in task 5; until the link routes exist this records the
-    // from/to pairs the node delete guard needs, keyed by map slug.
-    private final Map<String, List<int[]>> linksByMap = new LinkedHashMap<>();
-
-    /**
-     * Records that {@code fromNodeId} has a link to {@code toNodeId} in the map
-     * {@code slug}. A temporary bridge until task 5's {@code addLink} lands; the
-     * node delete guard reads it to name the sources of a blocking reference.
-     */
-    void addLinkReference(String slug, int fromNodeId, int toNodeId) {
-        linksByMap.computeIfAbsent(slug, k -> new ArrayList<>()).add(new int[]{fromNodeId, toNodeId});
-    }
+    private final Map<String, LinkedHashMap<Integer, MapLink>> linksByMap = new LinkedHashMap<>();
+    private final Map<String, Integer> nextLinkId = new LinkedHashMap<>();
 
     @Override
     public Optional<AuthoringMap> map(String slug) {
@@ -181,7 +174,7 @@ public class InMemoryMapStore implements MapStore {
             throw AuthoringException.unprocessable("a new start node must be chosen first");
         }
         nodes.remove(nodeId);
-        dropReferencesTo(slug, nodeId);
+        dropLinksAt(slug, nodeId);
         if (Objects.equals(m.startNodeId(), nodeId)) {
             // The only node left was the start; clearing it leaves the map
             // without an entry point, which is the state a new map starts in.
@@ -196,6 +189,92 @@ public class InMemoryMapStore implements MapStore {
         return setStartNodeValue(slug, m, nodeId);
     }
 
+    @Override
+    public MapLink addLink(String slug, int fromNodeId, Integer toNodeId, String label) {
+        AuthoringMap m = require(slug);
+        MapNode from = requireNode(slug, fromNodeId);
+        if (from.type() == NodeType.END) {
+            throw AuthoringException.unprocessable("an end node has no options");
+        }
+        if (label == null || label.isEmpty()) {
+            throw AuthoringException.unprocessable("the link label is required");
+        }
+        if (label.length() > 60) {
+            throw AuthoringException.unprocessable("the label may not exceed 60 characters");
+        }
+        if (toNodeId != null) {
+            if (toNodeId == fromNodeId) {
+                throw AuthoringException.unprocessable("a link cannot point at its own node");
+            }
+            if (node(slug, toNodeId).isEmpty()) {
+                throw AuthoringException.unprocessable("the target is not a node in this map");
+            }
+        }
+        int id = nextLinkId.merge(slug, 1, Integer::sum);
+        int order = maxOrder(slug, fromNodeId) + 1;
+        MapLink link = new MapLink(id, m.id(), fromNodeId, toNodeId, label, order,
+                false, null, 0, false);
+        linksById(slug).put(id, link);
+        return link;
+    }
+
+    @Override
+    public List<MapLink> links(String slug, int fromNodeId) {
+        require(slug);
+        requireNode(slug, fromNodeId);
+        List<MapLink> out = new ArrayList<>();
+        for (MapLink l : linksById(slug).values()) {
+            if (l.fromNodeId() == fromNodeId) {
+                out.add(l);
+            }
+        }
+        out.sort(Comparator.comparingInt(MapLink::order));
+        return out;
+    }
+
+    @Override
+    public MapLink reorderLinks(String slug, int fromNodeId, List<Integer> idsInOrder) {
+        require(slug);
+        requireNode(slug, fromNodeId);
+        List<Integer> currentIds = new ArrayList<>();
+        for (MapLink l : links(slug, fromNodeId)) {
+            currentIds.add(l.id());
+        }
+        if (idsInOrder == null || !isPermutation(currentIds, idsInOrder)) {
+            throw AuthoringException.unprocessable(
+                    "the reorder must be a permutation of the node's links");
+        }
+        LinkedHashMap<Integer, MapLink> all = linksById(slug);
+        MapLink first = null;
+        for (int i = 0; i < idsInOrder.size(); i++) {
+            MapLink l = all.get(idsInOrder.get(i));
+            MapLink reordered = new MapLink(l.id(), l.mapId(), l.fromNodeId(), l.toNodeId(),
+                    l.label(), i + 1, l.hidden(), l.condition(), l.score(), l.recordsAnswer());
+            all.put(l.id(), reordered);
+            if (i == 0) {
+                first = reordered;
+            }
+        }
+        return first;
+    }
+
+    @Override
+    public MapLink setLinkHidden(String slug, int linkId, boolean hidden) {
+        require(slug);
+        MapLink l = requireLink(slug, linkId);
+        MapLink updated = new MapLink(l.id(), l.mapId(), l.fromNodeId(), l.toNodeId(),
+                l.label(), l.order(), hidden, l.condition(), l.score(), l.recordsAnswer());
+        linksById(slug).put(linkId, updated);
+        return updated;
+    }
+
+    @Override
+    public void deleteLink(String slug, int linkId) {
+        require(slug);
+        requireLink(slug, linkId);
+        linksById(slug).remove(linkId);
+    }
+
     private AuthoringMap setStartNodeValue(String slug, AuthoringMap m, Integer nodeId) {
         AuthoringMap updated = new AuthoringMap(m.id(), m.slug(), m.name(), m.summary(),
                 nodeId, m.status(), m.revision(), m.current(), m.createdBy(),
@@ -208,6 +287,10 @@ public class InMemoryMapStore implements MapStore {
         return nodesByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
     }
 
+    private LinkedHashMap<Integer, MapLink> linksById(String slug) {
+        return linksByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
+    }
+
     private MapNode requireNode(String slug, int nodeId) {
         MapNode n = nodes(slug).get(nodeId);
         if (n == null) {
@@ -216,21 +299,49 @@ public class InMemoryMapStore implements MapStore {
         return n;
     }
 
+    private MapLink requireLink(String slug, int linkId) {
+        MapLink l = linksById(slug).get(linkId);
+        if (l == null) {
+            throw AuthoringException.notFound("link not found: " + linkId);
+        }
+        return l;
+    }
+
+    private int maxOrder(String slug, int fromNodeId) {
+        int max = 0;
+        for (MapLink l : linksById(slug).values()) {
+            if (l.fromNodeId() == fromNodeId && l.order() > max) {
+                max = l.order();
+            }
+        }
+        return max;
+    }
+
+    private boolean isPermutation(List<Integer> current, List<Integer> given) {
+        if (current.size() != given.size()) {
+            return false;
+        }
+        Set<Integer> wanted = new HashSet<>(current);
+        Set<Integer> proposed = new HashSet<>(given);
+        return proposed.size() == given.size() && wanted.equals(proposed);
+    }
+
+    /** The distinct source nodes of the links that target {@code nodeId}. */
     private List<Integer> referenceSources(String slug, int nodeId) {
         List<Integer> sources = new ArrayList<>();
-        for (int[] ref : linksByMap.getOrDefault(slug, List.of())) {
-            if (ref[1] == nodeId) {
-                sources.add(ref[0]);
+        for (MapLink l : linksById(slug).values()) {
+            Integer to = l.toNodeId();
+            if (to != null && to == nodeId && !sources.contains(l.fromNodeId())) {
+                sources.add(l.fromNodeId());
             }
         }
         return sources;
     }
 
-    private void dropReferencesTo(String slug, int nodeId) {
-        List<int[]> refs = linksByMap.get(slug);
-        if (refs != null) {
-            refs.removeIf(ref -> ref[1] == nodeId);
-        }
+    /** Drops every link that starts or ends at the deleted {@code nodeId}. */
+    private void dropLinksAt(String slug, int nodeId) {
+        linksById(slug).values().removeIf(l -> l.fromNodeId() == nodeId
+                || (l.toNodeId() != null && l.toNodeId() == nodeId));
     }
 
     private String join(List<Integer> ids) {

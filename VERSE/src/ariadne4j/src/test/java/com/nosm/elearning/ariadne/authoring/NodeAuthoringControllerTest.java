@@ -31,8 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The node authoring surface over HTTP: create, read, edit with the 67 character
  * text budget and optimistic concurrency, move, visit-once and delete. Every
  * setup step goes through the real endpoints so the tests exercise the routes in
- * order; the one reference a node can carry today (a link) is seeded through the
- * store until task 5 exposes the link routes.
+ * order; the one reference a node can carry (an outgoing link) is seeded through
+ * the store, which the link routes of task 5 would otherwise create.
  *
  * <p>{@code @DirtiesContext} gives each method a fresh {@code InMemoryMapStore}
  * singleton, exactly as {@link MapAuthoringControllerTest} needs; the settings
@@ -168,7 +168,7 @@ class NodeAuthoringControllerTest {
         givenMap("chest-pain-101");
         givenStart("chest-pain-101", "Mr Bell, 58.");
         givenMiddle("chest-pain-101", "ECG");
-        ((InMemoryMapStore) store).addLinkReference("chest-pain-101", 1, 2);
+        store.addLink("chest-pain-101", 1, 2, "ECG");
         mvc.perform(delete("/api/authoring/maps/chest-pain-101/nodes/2"))
            .andExpect(status().isConflict())
            .andExpect(jsonPath("$.error", containsString("node 1")));
