@@ -46,7 +46,7 @@ Measured on 2026-11-30:
 Inputs and conditions the spec implies but no task's tests would otherwise cover, most likely first. Each one gets a test in the task named after it.
 
 1. **Renumbering after a removal.** Reordering links, deleting one, or a condition removing one must renumber the survivors 1..n with no gap, because the prim number and the media page number both come from that list. Tasks 6 and 10 pin it.
-2. **Ids that must never collide after a copy.** Duplicating a map copies nodes, links and assets with fresh ids that must not collide with the source or with each other, and a deleted link id must not come back. Tasks 2 and 6 pin it.
+2. **Ids that must never collide after a copy.** Duplicating a map copies nodes, links, assets and counters with fresh ids that must not collide with the source or with each other, and a deleted link id must not come back. The copy also carries the map's counters and every node effect (remapped to the fresh node ids), so each copied link condition still resolves against the copy instead of dangling. Tasks 2, 6 and 7 pin it.
 3. **Escaped length, not raw length.** The budget is measured on the URL-escaped text, so a 40 character string full of spaces or `&` can exceed 67. Task 4 pins the counter both ways.
 4. **Editing a live map.** A draft edit after publish must leave the served revision unchanged, and republishing must mint a new revision. Task 12 pins it.
 5. **A concurrent save.** Two authors on the same node must not silently lose one edit; the second save is a 409 that names the stale revision. Task 4 pins it.
@@ -598,7 +598,7 @@ git commit -m "feat(authoring): ordered links, the option cap and stable link id
 Run: `mvn -B -o -Dtest=AssetAuthoringControllerTest test`
 Expected: 404 on the asset routes.
 
-- [ ] **Step 3: Implement the asset half of the store and the controller** A private enum or `Set<String> VPD = {VPDText,VPDImage,VPDMedia}` and `SCREEN = {VPDImage,VPDMedia}` drive the target rule and the single-screen rule. `order` is assigned as current max + 1 on add and rewritten 1..n on remove. `duplicate` (task 2) copies assets with fresh ids and the same `order`, which task 6's last test asserts by duplicating a map that already holds assets.
+- [ ] **Step 3: Implement the asset half of the store and the controller** A private enum or `Set<String> VPD = {VPDText,VPDImage,VPDMedia}` and `SCREEN = {VPDImage,VPDMedia}` drive the target rule and the single-screen rule. `order` is assigned as current max + 1 on add and rewritten 1..n on remove. `duplicate` (task 2) copies assets with fresh ids and the same `order`, which task 6's last test asserts by duplicating a map that already holds assets. The copy of a map also carries its counters and their node effects, remapped to the fresh node ids, so a copied link condition still resolves against the copy rather than pointing at a counter that is absent (task 7 step 5).
 
 - [ ] **Step 4: Run it**
 
@@ -659,7 +659,12 @@ Expected: 404 on the counter routes.
 Run: `mvn -B -o -Dtest=CounterAndConditionControllerTest test`
 Expected: all green.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Copy counters and effects when a map is duplicated** `duplicate`'s deep copy (task 6) already renumbers nodes, links and assets. Extend it to also copy the map's counters and every node effect, remapping each effect's node id to the fresh node id, and copying link conditions verbatim (they already are, task 5), so a duplicated map's conditions resolve against the copy. Add one test: create a map with a node, a link, a counter and a condition on that link; duplicate it; assert the copy lists the same counter and that its effect/condition resolve (the copy serves no unknown-counter error), and the source is unchanged.
+
+Run: `mvn -B -o -Dtest=CounterAndConditionControllerTest test`
+Expected: all green.
+
+- [ ] **Step 6: Commit**
 
 ```bash
 git add -A
