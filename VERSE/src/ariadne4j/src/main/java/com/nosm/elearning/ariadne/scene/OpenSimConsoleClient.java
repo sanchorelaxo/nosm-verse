@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * created once per instance.</p>
  */
 @Component
-public class OpenSimConsoleClient {
+public class OpenSimConsoleClient implements OpenSimConsole {
 
     private static final long DEFAULT_SETTLE_MILLIS = 1500L;
 

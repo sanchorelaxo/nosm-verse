@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -47,6 +48,21 @@ public class SceneFiles {
 
     private static boolean isArchive(String name) {
         return name.endsWith(".oar") || name.endsWith(".tgz");
+    }
+
+    /**
+     * Resolves a bare archive filename against the scene folder, rejecting
+     * anything null, non-archival, or carrying path separators or a {@code ..}.
+     */
+    public Optional<Path> resolve(String filename) {
+        if (filename == null
+                || !isArchive(filename)
+                || filename.contains("/")
+                || filename.contains("\\")
+                || filename.contains("..")) {
+            return Optional.empty();
+        }
+        return Optional.of(dir.resolve(filename));
     }
 
     private SceneFile toSceneFile(String name) {
