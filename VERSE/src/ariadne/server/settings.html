@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Settings</title>
+    <style>
+        body { font-family: sans-serif; margin: 1.5rem; max-width: 52rem; }
+        .row { display: flex; gap: 0.75rem; align-items: center; margin: 0.35rem 0; }
+        .key { width: 15rem; }
+        .row input:not([type="checkbox"]) { min-width: 24rem; }
+        .row select { min-width: 24rem; }
+        .row input[type="checkbox"] { width: 1.1rem; height: 1.1rem; }
+        .muted { color: #666; }
+        #saved { color: #060; }
+    </style>
+</head>
+<body>
+    <h1>Settings</h1>
+    <p class="muted">
+        Instance-wide runtime knobs. Changes here are read by the in-world
+        controller the next time it fetches <code>/api/settings</code>.
+    </p>
+
+    <div id="settingsList"></div>
+
+    <p class="muted"><a href="asset-editor.html">Back to asset editor</a></p>
+
+    <script>
+        // Served under the context path (e.g. /ariadne); derive the base so the
+        // API calls below hit /ariadne/api/... regardless of the context path.
+        const base = location.pathname.replace(/\/settings\.html$/, '');
+
+        // Key -> form-element shape. Anything not listed here renders as a plain
+        // text input, so the backend remains the single source of validation.
+        // The values here mirror SettingsDefaults and SettingsRules in the API.
+        const BOOLEANS = new Set([
+            'gShowNodeLabel', 'gShowHUD', 'gShowObjects', 'gShowSession',
+            'gQuickOption', 'gQuickStart'
+        ]);
+        const SELECTS = {
+            textImageMode: ['off', 'auto', 'always'],
+            textImageWidth: ['512', '1024', '2048'],
+            textImageScale: ['small', 'medium', 'large']
+        };
+        const NUMBERS = {
+            textImageSeconds: { min: 3, max: 30 },
+            oarMaxMb: { min: 1, max: 10240 }
+        };
+        const INTEGER_KEYS = new Set([
+            'gPIVOTEChannel', 'gMediaCh', 'gMediaFace', 'maxOptions', 'sessionTtlMinutes'
+        ]);
+
+        const settingsList = document.getElementById('settingsList');
+
+        async function load() {
+            const res = await fetch(base + '/api/settings');
+            const text = await res.text();
+            const doc = new DOMParser().parseFromString(text, 'application/xml');
+            const settings = doc.getElementsByTagName('setting');
+            settingsList.innerHTML = '';
+            for (const s of settings) {
+                const key = s.getAttribute('name');
+                const value = s.getAttribute('value');
+                settingsList.appendChild(row(key, value == null ? '' : value));
+            }
+        }
+
+        function row(key, value) {
+            const div = document.createElement('div');
+            div.className = 'row';
+
+            const k = document.createElement('span');
+            k.className = 'key';
+            k.textContent = key;
+
+            const control = document.createElement(
+                key in SELECTS ? 'select' : 'input'
+            );
+            let readValue;
+            let writeValue;
+
+            if (BOOLEANS.has(key)) {
+                control.type = 'checkbox';
+                readValue = () => control.checked ? 'TRUE' : 'FALSE';
+                writeValue = v => { control.checked = String(v).toUpperCase() === 'TRUE'; };
+            } else if (key in SELECTS) {
+                for (const opt of SELECTS[key]) {
+                    const o = document.createElement('option');
+                    o.value = opt;
+                    o.textContent = opt;
+                    control.appendChild(o);
+                }
+                readValue = () => control.value;
+                writeValue = v => { control.value = v; };
+            } else {
+                const num = NUMBERS[key];
+                if (num || INTEGER_KEYS.has(key)) {
+                    control.type = 'number';
+                    if (num) {
+                        control.min = num.min;
+                        control.max = num.max;
+                    }
+                } else {
+                    control.type = 'text';
+                }
+                readValue = () => control.value;
+                writeValue = v => { control.value = v; };
+            }
+            writeValue(value);
+
+            const save = document.createElement('button');
+            save.type = 'button';
+            save.textContent = 'Save';
+
+            const status = document.createElement('span');
+            status.className = 'muted';
+
+            save.addEventListener('click', async () => {
+                status.textContent = '';
+                const res = await fetch(
+                    base + '/api/settings/' + key + '?value=' + encodeURIComponent(readValue()),
+                    { method: 'PUT' }
+                );
+                const body = await res.text();
+                if (res.ok) {
+                    const fresh = new DOMParser()
+                        .parseFromString(body, 'application/xml')
+                        .getElementsByTagName('setting')[0].getAttribute('value');
+                    writeValue(fresh);
+                    status.textContent = 'saved';
+                    status.id = 'saved';
+                } else {
+                    const err = new DOMParser()
+                        .parseFromString(body, 'application/xml')
+                        .getElementsByTagName('error')[0];
+                    status.textContent = 'refused: ' + (err ? err.textContent : res.status);
+                }
+            });
+
+            div.appendChild(k);
+            div.appendChild(control);
+            div.appendChild(save);
+            div.appendChild(status);
+            return div;
+        }
+
+        load();
+    </script>
+</body>
+</html>
