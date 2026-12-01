@@ -20,21 +20,27 @@ import java.util.regex.Pattern;
 /**
  * Thin client for the headless OpenSimulator REST console.
  *
- * <p>Executes a console command by opening a session, priming the response log,
- * sending the command, then returning only the response lines that arrived
- * after the command was issued. HTTP is handled by a single {@link HttpClient}
- * created once per instance.</p>
+ * <p>The console emits each command's output as a single {@code <Line>}
+ * element carrying attributes ({@code Level}, {@code Prompt}, {@code Command},
+ * {@code Input}) and a multi-line body with XML-escaped text. Commands run
+ * asynchronously, and the console prints a prompt line (flagged
+ * {@code Prompt="true"}) once a command has finished. This client therefore
+ * drains the response log until it sees that prompt (or a hard timeout),
+ * returning the non-prompt lines the command produced.</p>
  */
 @Component
 public class OpenSimConsoleClient implements OpenSimConsole {
 
-    private static final long DEFAULT_SETTLE_MILLIS = 1500L;
+    private static final long DEFAULT_POLL_MILLIS = 200L;
+    private static final long DEFAULT_TIMEOUT_MILLIS = 120_000L;
 
     private static final Pattern SESSION_ID = Pattern.compile("<SessionID>(.*?)</SessionID>");
-    private static final Pattern LINE = Pattern.compile("<Line Number=\"(\\d+)\">([^<]*)</Line>");
+    private static final Pattern LINE = Pattern.compile(
+            "<Line Number=\"(\\d+)\"([^>]*)>(.*?)</Line>", Pattern.DOTALL);
 
     private final OpenSimConsoleProperties props;
-    private final long settleMillis;
+    private final long pollMillis;
+    private final long timeoutMillis;
     private final HttpClient http;
 
     @Autowired
@@ -42,39 +48,58 @@ public class OpenSimConsoleClient implements OpenSimConsole {
             @Value("${opensim.console.url:http://127.0.0.1:9000}") String baseUrl,
             @Value("${opensim.console.user:}") String user,
             @Value("${opensim.console.pass:}") String pass) {
-        this(new OpenSimConsoleProperties(baseUrl, user, pass), DEFAULT_SETTLE_MILLIS);
+        this(new OpenSimConsoleProperties(baseUrl, user, pass),
+                DEFAULT_POLL_MILLIS, DEFAULT_TIMEOUT_MILLIS);
     }
 
-    OpenSimConsoleClient(OpenSimConsoleProperties props, long settleMillis) {
+    OpenSimConsoleClient(OpenSimConsoleProperties props, long pollMillis) {
+        this(props, pollMillis, DEFAULT_TIMEOUT_MILLIS);
+    }
+
+    OpenSimConsoleClient(OpenSimConsoleProperties props, long pollMillis, long timeoutMillis) {
         this.props = props;
-        this.settleMillis = settleMillis;
+        this.pollMillis = pollMillis;
+        this.timeoutMillis = timeoutMillis;
         this.http = HttpClient.newHttpClient();
     }
 
+    /** One parsed {@code <Line>} entry from {@code ReadResponses}. */
+    private record RespLine(long number, String text, boolean prompt) {
+    }
+
     /**
-     * Sends a console command and returns the new response lines (the ones the
-     * console produced after the command was issued), joined with {@code \n}
-     * in their original order.
+     * Sends a console command and returns the response lines it produced (the
+     * prompt excluded), joined with {@code \n} in their original order.
      */
     public String command(String consoleCommand) {
         String sessionId = startSession();
-        long last = maxLineNumber(readResponses(sessionId));
+        long last = maxNumber(readResponses(sessionId));
         sendCommand(sessionId, consoleCommand);
-        if (settleMillis > 0) {
-            sleepSettle();
-        }
-        List<String> lines = readResponses(sessionId);
+        return drain(sessionId, last);
+    }
+
+    /** Polls until the prompt line arrives, returning every non-prompt line it produced. */
+    private String drain(String sessionId, long last) {
+        long seen = last;
+        long deadline = System.currentTimeMillis() + timeoutMillis;
         List<String> fresh = new ArrayList<>();
-        for (String line : lines) {
-            Matcher m = LINE.matcher(line);
-            while (m.find()) {
-                try {
-                    if (Long.parseLong(m.group(1)) > last) {
-                        fresh.add(m.group(2));
+        boolean completed = false;
+        while (!completed) {
+            for (RespLine line : readResponses(sessionId)) {
+                if (line.number() > seen) {
+                    seen = line.number();
+                    if (line.prompt()) {
+                        completed = true;
+                    } else {
+                        fresh.add(line.text());
                     }
-                } catch (NumberFormatException ignored) {
-                    // Not a parsable line number; ignore.
                 }
+            }
+            if (!completed && System.currentTimeMillis() >= deadline) {
+                break;
+            }
+            if (!completed) {
+                sleepPoll();
             }
         }
         return String.join("\n", fresh);
@@ -103,7 +128,7 @@ public class OpenSimConsoleClient implements OpenSimConsole {
         }
     }
 
-    private List<String> readResponses(String sessionId) {
+    private List<RespLine> readResponses(String sessionId) {
         try {
             HttpResponse<String> response = http.send(
                     request("/ReadResponses/" + sessionId + "/", null, false),
@@ -112,7 +137,19 @@ public class OpenSimConsoleClient implements OpenSimConsole {
                 throw new ConsoleException(
                         "ReadResponses returned HTTP " + response.statusCode());
             }
-            return List.of(response.body().split("\n"));
+            List<RespLine> lines = new ArrayList<>();
+            Matcher m = LINE.matcher(response.body());
+            while (m.find()) {
+                long number;
+                try {
+                    number = Long.parseLong(m.group(1));
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                boolean prompt = m.group(2).contains("Prompt=\"true\"");
+                lines.add(new RespLine(number, m.group(3), prompt));
+            }
+            return lines;
         } catch (IOException e) {
             throw new ConsoleException("OpenSim console unreachable", e);
         } catch (InterruptedException e) {
@@ -161,17 +198,10 @@ public class OpenSimConsoleClient implements OpenSimConsole {
         return !props.user().isEmpty() && !props.pass().isEmpty();
     }
 
-    private static long maxLineNumber(List<String> lines) {
+    private static long maxNumber(List<RespLine> lines) {
         long max = 0;
-        for (String line : lines) {
-            Matcher m = LINE.matcher(line);
-            while (m.find()) {
-                try {
-                    max = Math.max(max, Long.parseLong(m.group(1)));
-                } catch (NumberFormatException ignored) {
-                    // Ignore.
-                }
-            }
+        for (RespLine line : lines) {
+            max = Math.max(max, line.number());
         }
         return max;
     }
@@ -185,12 +215,15 @@ public class OpenSimConsoleClient implements OpenSimConsole {
         return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 
-    private void sleepSettle() {
+    private void sleepPoll() {
+        if (pollMillis <= 0) {
+            return;
+        }
         try {
-            Thread.sleep(settleMillis);
+            Thread.sleep(pollMillis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ConsoleException("Interrupted during console settle", e);
+            throw new ConsoleException("Interrupted waiting on OpenSim console", e);
         }
     }
 }

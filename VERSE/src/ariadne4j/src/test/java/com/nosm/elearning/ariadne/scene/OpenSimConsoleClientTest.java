@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,9 +16,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OpenSimConsoleClientTest {
 
-    private static final String UUID_LINE =
-            "<ConsoleRsp><Line Number=\"1\">hello</Line>"
-            + "<Line Number=\"2\">world</Line></ConsoleRsp>";
+    /**
+     * Faithful copy of the live {@code ReadResponses} body: the whole command
+     * output is ONE {@code <Line>} element with attributes ({@code Level},
+     * {@code Prompt}, {@code Command}, {@code Input}), a multi-line body that
+     * XML-escapes {@code <}/{@code >} as {@code &lt;}/{@code &gt;}, and a final
+     * prompt element flagged {@code Prompt="true"}.
+     */
+    private static final String RESPONSE_BODY =
+            "<?xml version=\"1.0\"?><ConsoleSession>"
+            + "<Line Number=\"1467\" Level=\"\" Prompt=\"false\" Command=\"false\" Input=\"true\">"
+            + "show object pos &lt;0,0,0&gt; &lt;256,256,4096&gt;</Line>"
+            + "<Line Number=\"1468\" Level=\"\" Prompt=\"false\" Command=\"false\" Input=\"false\">"
+            + "Name        : delorean\nDescription : (No Description)\nLocal ID    : 354519311\n"
+            + "UUID        : 58ee2740-49af-440b-8160-6e1ef9b51e3c\n"
+            + "Location    : &lt;115.57465, 123.140045, 30.008644&gt; @ Ariadne Test Region\n"
+            + "Parts       : 1\n</Line>"
+            + "<Line Number=\"1469\" Level=\"\" Prompt=\"true\" Command=\"true\" Input=\"false\">"
+            + "Region (Ariadne Test Region) # </Line>"
+            + "</ConsoleSession>";
 
     /** Serves the three endpoints; only reports command output AFTER the command is sent. */
     private static HttpServer startConsole(
@@ -38,7 +55,7 @@ class OpenSimConsoleClientTest {
                 sessionCommand.set(body);
                 resp = "";
             } else if (path.contains("/ReadResponses/")) {
-                resp = sessionCommand.get() == null ? "<ConsoleRsp></ConsoleRsp>" : UUID_LINE;
+                resp = sessionCommand.get() == null ? "<ConsoleRsp></ConsoleRsp>" : RESPONSE_BODY;
             } else {
                 resp = "";
             }
@@ -59,14 +76,17 @@ class OpenSimConsoleClientTest {
         return new OpenSimConsoleClient(new OpenSimConsoleProperties(base, user, pass), settle);
     }
 
-    @Test void command_starts_a_session_sends_the_command_and_returns_new_lines()
+    @Test void command_parses_the_multi_line_element_and_excludes_the_prompt()
             throws Exception {
         AtomicReference<String> cmd = new AtomicReference<>();
         HttpServer s = startConsole(cmd, null, 200);
         try {
             String out = client(s, "u", "p", 0)
                     .command("show object pos <0,0,0> <256,256,4096>");
-            assertThat(out).isEqualTo("hello\nworld");
+            // The UUID sits deep inside one multi-line <Line> element; it must survive.
+            assertThat(out).contains("UUID        : 58ee2740-49af-440b-8160-6e1ef9b51e3c");
+            // The completion prompt must not leak into the command output.
+            assertThat(out).doesNotContain("Region (Ariadne Test Region)");
             assertThat(cmd.get()).contains("ID=sid-1");
             assertThat(cmd.get()).contains(
                     "COMMAND=show+object+pos+%3C0%2C0%2C0%3E+%3C256%2C256%2C4096%3E");
@@ -118,5 +138,48 @@ class OpenSimConsoleClientTest {
         OpenSimConsoleClient c = new OpenSimConsoleClient(
                 new OpenSimConsoleProperties("http://127.0.0.1:" + port, "u", "p"), 0);
         assertThatThrownBy(() -> c.command("uptime")).isInstanceOf(ConsoleException.class);
+    }
+
+    @Test void command_keeps_polling_until_the_prompt_arrives() throws Exception {
+        AtomicReference<String> cmd = new AtomicReference<>();
+        AtomicInteger reads = new AtomicInteger();
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String resp;
+            if (path.endsWith("/StartSession/")) {
+                resp = "<ConsoleSession><SessionID>sid-1</SessionID></ConsoleSession>";
+            } else if (path.endsWith("/SessionCommand/")) {
+                cmd.set(new String(exchange.getRequestBody().readAllBytes(),
+                        StandardCharsets.UTF_8));
+                resp = "";
+            } else if (path.contains("/ReadResponses/")) {
+                if (cmd.get() == null) {
+                    resp = "<ConsoleRsp></ConsoleRsp>"; // prime: nothing yet
+                } else if (reads.incrementAndGet() < 3) {
+                    resp = "<ConsoleRsp></ConsoleRsp>"; // async: prompt not yet present
+                } else {
+                    resp = RESPONSE_BODY;
+                }
+            } else {
+                resp = "";
+            }
+            byte[] bytes = resp.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        s.start();
+        String base = "http://127.0.0.1:" + s.getAddress().getPort();
+        try {
+            OpenSimConsoleClient c = new OpenSimConsoleClient(
+                    new OpenSimConsoleProperties(base, "u", "p"), 1, 5000);
+            String out = c.command("show object pos <0,0,0> <256,256,4096>");
+            assertThat(out).contains("UUID        : 58ee2740-49af-440b-8160-6e1ef9b51e3c");
+            // It must have re-read the response log past the empty early returns.
+            assertThat(reads.get()).isGreaterThanOrEqualTo(3);
+        } finally {
+            s.stop(0);
+        }
     }
 }
