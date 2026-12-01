@@ -560,6 +560,38 @@ public class InMemoryMapStore implements MapStore {
         if (assetId > 0) {
             nextAssetId.put(newSlug, assetId);
         }
+
+        // Counters copy by name so a link condition (copied verbatim above) still
+        // resolves against the copy; the counter carries the fresh map id. Node
+        // effects copy onto the fresh node ids the copy just minted, so they too
+        // point at counters the copy defines.
+        LinkedHashMap<String, Counter> sourceCounters = countersByMap.get(sourceSlug);
+        if (sourceCounters != null) {
+            LinkedHashMap<String, Counter> targetCounters = counterMap(newSlug);
+            for (Counter c : sourceCounters.values()) {
+                targetCounters.put(c.name(), new Counter(copy.id(), c.name(),
+                        c.startValue(), c.visible(), c.outOf()));
+            }
+        }
+
+        LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>> sourceEffects =
+                effectsByMap.get(sourceSlug);
+        if (sourceEffects != null) {
+            LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>> targetEffects =
+                    effectsById(newSlug);
+            for (Map.Entry<Integer, LinkedHashMap<String, NodeCounterEffect>> byNode
+                    : sourceEffects.entrySet()) {
+                Integer mappedNode = nodeIdMap.get(byNode.getKey());
+                if (mappedNode == null) {
+                    continue;
+                }
+                LinkedHashMap<String, NodeCounterEffect> copied = new LinkedHashMap<>();
+                for (NodeCounterEffect e : byNode.getValue().values()) {
+                    copied.put(e.counter(), new NodeCounterEffect(mappedNode, e.counter(), e.delta()));
+                }
+                targetEffects.put(mappedNode, copied);
+            }
+        }
     }
 
     private MapNode requireNode(String slug, int nodeId) {

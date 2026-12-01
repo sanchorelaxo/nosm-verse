@@ -16,7 +16,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -45,6 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CounterAndConditionControllerTest {
 
     @Autowired MockMvc mvc;
+
+    @Autowired MapStore store;
 
     @Value("${ariadne.settings.file}")
     String settingsFile;
@@ -150,6 +154,43 @@ class CounterAndConditionControllerTest {
                 .content("{\"counter\":\"aspirin_given\",\"op\":\"LT\",\"value\":2}"))
            .andExpect(status().isOk())
            .andExpect(jsonPath("$.condition.op", is("LT")));
+    }
+
+    @Test void a_duplicated_map_copies_its_counters_effects_and_conditions() throws Exception {
+        givenTrauma201();
+        addCounter("trauma-201", "aspirin_given");
+        mvc.perform(put("/api/authoring/maps/trauma-201/nodes/1/effects/aspirin_given")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"delta\":1}"))
+           .andExpect(status().isOk());
+        int link = addLink("trauma-201");
+        mvc.perform(put("/api/authoring/maps/trauma-201/links/" + link + "/condition")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"counter\":\"aspirin_given\",\"op\":\"gte\",\"value\":1}"))
+           .andExpect(status().isOk());
+
+        mvc.perform(post("/api/authoring/maps/trauma-201/duplicate")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"trauma-201-copy\"}"))
+           .andExpect(status().isCreated());
+
+        // The copy lists the same counter by name ...
+        mvc.perform(get("/api/authoring/maps/trauma-201-copy/counters"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.length()", is(1)))
+           .andExpect(jsonPath("$[0].name", is("aspirin_given")));
+        // ... its copied effect names that counter on the fresh node id ...
+        List<NodeCounterEffect> copiedEffects = store.effects("trauma-201-copy", 1);
+        assertThat(copiedEffects).extracting(NodeCounterEffect::counter).containsExactly("aspirin_given");
+        // ... and a condition on the copy resolves against it (no unknown-counter 422).
+        mvc.perform(put("/api/authoring/maps/trauma-201-copy/links/1/condition")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"counter\":\"aspirin_given\",\"op\":\"gte\",\"value\":1}"))
+           .andExpect(status().isOk());
+        // The source is unchanged.
+        mvc.perform(get("/api/authoring/maps/trauma-201/counters"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.length()", is(1)));
+        assertThat(store.effects("trauma-201", 1)).extracting(NodeCounterEffect::counter)
+                .containsExactly("aspirin_given");
     }
 
     private void addCounter(String slug, String name) throws Exception {
