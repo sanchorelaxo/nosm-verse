@@ -59,16 +59,18 @@ if (qs.contains("dtext")){
 if (qs.contains("dimage")){
     document.write("<img src='http://"+qs.get("dimage")+"'/>");
 }
-var optList = qs.get("doptions").split(",");
-var displayStr = "<ol> ";
-for ( var i=0, len=optList.length; i<len; ++i ){
-	if (String(optList[i]) != null && String(optList[i]).length >0){
-		displayStr += "<li style='font-size:40px'><h1 style='font-size:80px'>"+unescape(String(optList[i]).replace(/\+/g, " "))+"<\/h1><\/li>";
-	}
+var optionList = qs.get("doptions") || qs.get("options");
+if (optionList) {
+    var optList = optionList.split(",");
+    var displayStr = "<ol> ";
+    for ( var i=0, len=optList.length; i<len; ++i ){
+        if (String(optList[i]) != null && String(optList[i]).length >0){
+            displayStr += "<li style='font-size:40px'><h1 style='font-size:80px'>"+unescape(String(optList[i]).replace(/\+/g, " "))+"<\/h1><\/li>";
+        }
+    }
+    displayStr += "<\/ol> ";
+    document.write(displayStr);
 }
-
-displayStr += "<\/ol> ";
-document.write(displayStr);
 </script>
 </body>
 </html>
