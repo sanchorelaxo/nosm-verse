@@ -134,6 +134,51 @@ class NodeAuthoringControllerTest {
            .andExpect(jsonPath("$.text", is(longText)));
     }
 
+    @Test void text_over_the_hard_limit_is_refused_in_any_mode() throws Exception {
+        givenMap("chest-pain-101");
+        givenStart("chest-pain-101", "Mr Bell, 58.");
+        String tooLong = "z".repeat(4001);
+        mvc.perform(put("/api/settings/textImageMode").param("value", "always"))
+           .andExpect(status().isOk());
+        mvc.perform(patch("/api/authoring/maps/chest-pain-101/nodes/1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"" + tooLong + "\",\"revision\":1}"))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.error", containsString("the text is too long")));
+        // the image mode does not lift the hard limit, only the 67 character one
+        mvc.perform(put("/api/settings/textImageMode").param("value", "off"))
+           .andExpect(status().isOk());
+        mvc.perform(patch("/api/authoring/maps/chest-pain-101/nodes/1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"" + tooLong + "\",\"revision\":1}"))
+           .andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.error", containsString("the text is too long")));
+        mvc.perform(get("/api/authoring/maps/chest-pain-101/nodes/1"))
+           .andExpect(jsonPath("$.text", is("Mr Bell, 58.")));
+    }
+
+    @Test void the_67_character_budget_measures_text_with_markup_removed() throws Exception {
+        givenMap("chest-pain-101");
+        givenStart("chest-pain-101", "Mr Bell, 58.");
+        // 65 letters inside markup: 82 escaped characters as stored, but the
+        // media page carries the 65 letters, so the budget measures those.
+        String marked = "<b>" + "a".repeat(65) + "</b>";
+        mvc.perform(patch("/api/authoring/maps/chest-pain-101/nodes/1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"" + marked + "\",\"revision\":1}"))
+           .andExpect(status().isOk());
+        mvc.perform(get("/api/authoring/maps/chest-pain-101/nodes/1"))
+           .andExpect(jsonPath("$.text", is(marked)));
+    }
+
+    @Test void unsafe_markup_is_stripped_before_it_is_stored() throws Exception {
+        givenMap("chest-pain-101");
+        givenStart("chest-pain-101", "Mr Bell, 58.");
+        mvc.perform(patch("/api/authoring/maps/chest-pain-101/nodes/1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"Hello <script>alert(1)</script> <b onclick=\\\"x\\\">world</b>\",\"revision\":1}"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.text", is("Hello  <b>world</b>")));
+        mvc.perform(get("/api/authoring/maps/chest-pain-101/nodes/1"))
+           .andExpect(jsonPath("$.text", is("Hello  <b>world</b>")));
+    }
+
     @Test void the_start_node_cannot_be_changed_to_an_end_node() throws Exception {
         givenMap("chest-pain-101");
         givenStart("chest-pain-101", "Mr Bell, 58.");

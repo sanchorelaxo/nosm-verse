@@ -75,6 +75,30 @@ class MapValidatorTest {
             .extracting(ValidationError::code).doesNotContain("text-too-long");
     }
 
+    @Test void text_over_the_hard_limit_is_a_fault_in_any_mode() {
+        DraftMap d = draftWith(
+            map(1),
+            nodes(node(1, NodeType.START, "z".repeat(4001)), node(2, NodeType.END)),
+            links(link(1, 1, 2, 1))
+        );
+        assertThat(validator(MapStatus.DRAFT, "off").validate(d))
+            .filteredOn(e -> e.code().equals("text-over-limit"))
+            .extracting(ValidationError::nodeId).containsExactly(1);
+        assertThat(validator(MapStatus.DRAFT, "auto").validate(d))
+            .filteredOn(e -> e.code().equals("text-over-limit"))
+            .extracting(ValidationError::nodeId).containsExactly(1);
+    }
+
+    @Test void the_67_budget_measures_text_with_markup_removed() {
+        DraftMap d = draftWith(
+            map(1),
+            nodes(node(1, NodeType.START, "<b>" + "a".repeat(65) + "</b>"), node(2, NodeType.END)),
+            links(link(1, 1, 2, 1))
+        );
+        assertThat(validator(MapStatus.DRAFT, "off").validate(d))
+            .extracting(ValidationError::code).doesNotContain("text-too-long");
+    }
+
     @Test void a_visible_link_to_an_absent_node_is_a_missing_target() {
         DraftMap d = draftWith(
             map(1),

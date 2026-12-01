@@ -58,8 +58,8 @@ public class NodeController {
 
     @PostMapping
     public ResponseEntity<MapNode> create(@PathVariable String slug, @RequestBody NodeCreate body) {
-        checkTextBudget(body.text());
-        MapNode created = store.createNode(slug, body.title(), body.text(),
+        String text = checkedText(body.text());
+        MapNode created = store.createNode(slug, body.title(), text,
                 body.type(), body.x(), body.y());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -67,9 +67,9 @@ public class NodeController {
     @PatchMapping("/{id}")
     public MapNode update(@PathVariable String slug, @PathVariable int id,
                           @RequestBody NodeUpdate body) {
-        checkTextBudget(body.text());
+        String text = checkedText(body.text());
         int expectedRevision = body.revision() == null ? 0 : body.revision();
-        return store.updateNode(slug, id, body.title(), body.text(), body.type(), expectedRevision);
+        return store.updateNode(slug, id, body.title(), text, body.type(), expectedRevision);
     }
 
     @PatchMapping("/{id}/position")
@@ -93,19 +93,26 @@ public class NodeController {
     }
 
     /**
-     * Refuses text the runtime cannot fit on one media page. The check is skipped
-     * when the image mode is on, because the text is rendered to an image and is
-     * not bounded by the escape budget. An absent text is left to the store, which
-     * keeps the stored text on a partial update.
+     * Sanitizes text on its way into the store and refuses what the runtime
+     * cannot present. A null text is left to the store, which keeps the stored
+     * text on a partial update. The 67 character check is skipped when the image
+     * mode is on, because the text becomes a picture; the hard limit always runs.
+     *
+     * @return the text to store, or null when the call carries no text
      */
-    private void checkTextBudget(String text) {
-        if (text == null) {
-            return;
+    private String checkedText(String text) {
+        String safe = TextBudget.safe(text);
+        if (safe == null) {
+            return null;
+        }
+        if (TextBudget.overLimit(safe)) {
+            throw AuthoringException.unprocessable(TextBudget.MESSAGE_TOO_LONG);
         }
         boolean imagesOff = "off".equals(settings.load().value(TEXT_IMAGE_MODE));
-        if (imagesOff && !LslUrlEscape.fits67(text)) {
+        if (imagesOff && !TextBudget.fits67(safe)) {
             throw AuthoringException.unprocessable(MESSAGE_TEXT_BUDGET);
         }
+        return safe;
     }
 
     public record NodeCreate(String title, String text, NodeType type, int x, int y) {

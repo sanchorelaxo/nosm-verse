@@ -94,7 +94,11 @@ public class MapValidator {
                             "the visible order of node " + n.id() + " is not contiguous"));
                 }
             }
-            if (imagesOff && !LslUrlEscape.fits67(n.text())) {
+            if (TextBudget.overLimit(n.text())) {
+                errors.add(new ValidationError("text-over-limit", n.id(),
+                        "the text of node " + n.id() + " is too long"));
+            }
+            if (imagesOff && !TextBudget.fits67(n.text())) {
                 errors.add(new ValidationError("text-too-long", n.id(),
                         "the text of node " + n.id()
                                 + " exceeds the 67 character media page budget"));

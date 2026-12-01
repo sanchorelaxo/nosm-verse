@@ -113,13 +113,25 @@ publishing a two-node map yields two PNGs on disk.
 ## Task 4: Text length and the 67-character gate
 Goal: bound node text length and make the legacy budget run on stripped text.
 Files:
+- new `src/ariadne4j/.../authoring/TextBudget.java` (the shared budget + write
+  sanitizer, so the controller and the validator cannot drift apart).
 - edit `src/ariadne4j/.../authoring/MapValidator.java`.
 - edit `src/ariadne4j/.../authoring/NodeController.java`.
+- tests: `NodeAuthoringControllerTest.java`, `MapValidatorTest.java`.
 
 Steps:
-1. Test: text over 4000 chars is refused with "the text is too long".
+1. Test: text over 4000 chars is refused with "the text is too long", in every
+   mode (the image mode lifts the 67 character budget, never the hard limit).
+   The validator carries it as the fault `text-over-limit`.
 2. Test: with image mode off, the 67-char check runs against tag-stripped
    text (markup does not eat the budget); with image mode on, no budget check.
+3. Test: unsafe markup is stripped before it is stored ("Hello
+   <script>alert(1)</script> <b onclick="x">world</b>" stores as
+   "Hello  <b>world</b>"), so the sanitize step happens before the budget is
+   measured and every later reader sees the safe text.
+
+The controller's text path is now `checkedText(...)`: sanitize, then the hard
+limit, then the 67 budget, and the sanitized value is what reaches the store.
 
 Independent test: validator + controller tests green.
 
