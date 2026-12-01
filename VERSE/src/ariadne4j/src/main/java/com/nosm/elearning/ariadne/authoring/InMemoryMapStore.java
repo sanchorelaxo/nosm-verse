@@ -44,6 +44,10 @@ public class InMemoryMapStore implements MapStore {
     private final Map<String, LinkedHashMap<String, Counter>> countersByMap = new LinkedHashMap<>();
     private final Map<String, LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>>> effectsByMap =
             new LinkedHashMap<>();
+    // The immutable published snapshots, per map keyed by revision. A snapshot
+    // is a frozen copy of the draft at publish time; later edits to the live
+    // graph never reach it.
+    private final Map<String, LinkedHashMap<Integer, DraftMap>> snapshots = new LinkedHashMap<>();
 
     @Override
     public Optional<AuthoringMap> map(String slug) {
@@ -465,6 +469,73 @@ public class InMemoryMapStore implements MapStore {
         }
         LinkedHashMap<String, NodeCounterEffect> byNode = all.get(nodeId);
         return byNode == null ? new ArrayList<>() : new ArrayList<>(byNode.values());
+    }
+
+    @Override
+    public AuthoringMap publish(String slug) {
+        AuthoringMap m = require(slug);
+        DraftMap draft = draft(slug)
+                .orElseThrow(() -> AuthoringException.notFound("map not found: " + slug));
+        int revision = m.revision() + 1;
+        AuthoringMap published = new AuthoringMap(m.id(), m.slug(), m.name(), m.summary(),
+                m.startNodeId(), MapStatus.PUBLISHED, revision, m.current(), m.createdBy(),
+                m.createdAt(), Instant.now());
+        // The draft's collections are freshly built lists and maps, and every
+        // record inside is immutable, so this is a deep, frozen copy: a later
+        // edit replaces entries in the live maps and never touches this one.
+        DraftMap snapshot = new DraftMap(published, draft.nodes(), draft.links(),
+                draft.assets(), draft.counters(), draft.effects());
+        snapshots.computeIfAbsent(slug, k -> new LinkedHashMap<>()).put(revision, snapshot);
+        bySlug.put(slug, published);
+        return published;
+    }
+
+    @Override
+    public List<Integer> revisions(String slug) {
+        require(slug);
+        LinkedHashMap<Integer, DraftMap> byRevision = snapshots.get(slug);
+        if (byRevision == null) {
+            return new ArrayList<>();
+        }
+        List<Integer> out = new ArrayList<>(byRevision.keySet());
+        out.sort(Comparator.naturalOrder());
+        return out;
+    }
+
+    @Override
+    public Optional<DraftMap> published(String slug, Integer revision) {
+        if (revision == null) {
+            return Optional.empty();
+        }
+        LinkedHashMap<Integer, DraftMap> byRevision = snapshots.get(slug);
+        if (byRevision == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(byRevision.get(revision));
+    }
+
+    @Override
+    public AuthoringMap rollback(String slug, int revision) {
+        AuthoringMap m = require(slug);
+        LinkedHashMap<Integer, DraftMap> byRevision = snapshots.get(slug);
+        if (byRevision == null || !byRevision.containsKey(revision)) {
+            throw AuthoringException.notFound("revision not found: " + revision);
+        }
+        AuthoringMap rolled = new AuthoringMap(m.id(), m.slug(), m.name(), m.summary(),
+                m.startNodeId(), MapStatus.PUBLISHED, revision, m.current(), m.createdBy(),
+                m.createdAt(), Instant.now());
+        bySlug.put(slug, rolled);
+        return rolled;
+    }
+
+    @Override
+    public AuthoringMap unpublish(String slug) {
+        AuthoringMap m = require(slug);
+        AuthoringMap draft = new AuthoringMap(m.id(), m.slug(), m.name(), m.summary(),
+                m.startNodeId(), MapStatus.DRAFT, m.revision(), m.current(), m.createdBy(),
+                m.createdAt(), Instant.now());
+        bySlug.put(slug, draft);
+        return draft;
     }
 
     private LinkedHashMap<String, Counter> counterMap(String slug) {

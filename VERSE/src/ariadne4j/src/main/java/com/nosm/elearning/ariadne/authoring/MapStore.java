@@ -119,4 +119,33 @@ public interface MapStore {
 
     /** The counter effects {@code nodeId} applies, in the order they were set. */
     List<NodeCounterEffect> effects(String slug, int nodeId);
+
+    /**
+     * Publishes the map's current draft. The caller has already run the
+     * validator, so this only copies the draft into an immutable snapshot under
+     * a fresh revision ({@code revision + 1}), sets {@code status=PUBLISHED} and
+     * returns the updated shell. {@code current} is never touched. A snapshot is
+     * a fresh copy of the draft's lists, so no later draft edit can change it.
+     */
+    AuthoringMap publish(String slug);
+
+    /** The stored snapshot revision numbers for the map, ascending. Empty when it has none. */
+    List<Integer> revisions(String slug);
+
+    /** The immutable snapshot stored under {@code revision}, or empty when none is. */
+    Optional<DraftMap> published(String slug, Integer revision);
+
+    /**
+     * Pins the map to an earlier published revision: {@code revision} is set to
+     * {@code n} and {@code status} stays {@code PUBLISHED}, so the runtime serves
+     * that snapshot. A revision the map never published is refused.
+     */
+    AuthoringMap rollback(String slug, int revision);
+
+    /**
+     * Withdraws the map from service: {@code status} becomes {@code DRAFT}. The
+     * snapshots are kept, so a rollback can still reach them and a republish can
+     * mint the next revision.
+     */
+    AuthoringMap unpublish(String slug);
 }
