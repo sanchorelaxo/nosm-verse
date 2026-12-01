@@ -905,13 +905,14 @@ git commit -m "feat(authoring): import OLab JSON and legacy labyrinth XML as a d
 **Files:**
 - Create: `src/main/java/com/nosm/elearning/ariadne/authoring/MongoMapStore.java`
 - Modify: `StoreConfiguration.java` (the `mongo` branch)
+- Modify: `src/main/java/com/nosm/elearning/ariadne/AriadneApplication.java` (make the legacy eager `MongoClient` bean lazy or conditional so a test context never probes Mongo)
 - Test: `src/test/java/com/nosm/elearning/ariadne/authoring/MongoMapStoreIT.java` (skipped unless `ARIADNE_MONGO_TEST=true`)
 - Docs: append a run section to `docs/specs/ariadne-node-editor/README.md`
 
 **Interfaces:**
 - Consumes: `MapStore` from tasks 2 to 10.
 - Produces: `MongoMapStore implements MapStore` over two collections, `ariadne_maps` (one document per map, with the draft and the `snapshots` sub-documents) and `ariadne_current` (a single document holding the current slug).
-- Rules: the class must compile and the whole suite must stay green and Mongo-free; every method mirrors `InMemoryMapStore`'s contract, including the typed `AuthoringException` and the never-reused link id.
+- Rules: the class must compile and the whole suite must stay green and Mongo-free; every method mirrors `InMemoryMapStore`'s contract, including the typed `AuthoringException` and the never-reused link id. The suite must also stop probing Mongo: today every `@SpringBootTest` logs a caught connect attempt from the eager `MongoClient` bean in `AriadneApplication.java` (legacy, slice 0), which violates the global constraint "no test may contact MongoDB" in spirit; make that bean `@Lazy` or conditional on `ariadne.store=mongo` so a context that runs against `InMemoryMapStore` never opens a socket.
 
 - [ ] **Step 1: Write the guarded integration test**
 
@@ -936,7 +937,12 @@ Expected: `Tests run: 1, Skipped: 1` and no connection attempt.
 
 - [ ] **Step 3: Implement `MongoMapStore`** Use the MongoDB Java driver already on the classpath. Serialize the records with Jackson and store them as a single map document holding `draft` and `snapshots` arrays; keep a `nextLinkId` per map. The `mongo` branch of `StoreConfiguration` reads `ariadne.mongo.uri` and builds the store.
 
-- [ ] **Step 4: Verify against a real MongoDB locally, by hand**
+- [ ] **Step 4: Stop the eager Mongo probe during tests** In `AriadneApplication.java`, make the legacy `MongoClient` bean lazy or conditional (for example `@Lazy` or `@ConditionalOnProperty(name = "ariadne.store", havingValue = "mongo")`) so a context booted with `ariadne.store=inmemory` never attempts a Mongo connection. Confirm the change by running the full suite and checking the startup log no longer shows a connect attempt.
+
+Run: `mvn -B -o test`
+Expected: green, and no Mongo connection attempt in the log.
+
+- [ ] **Step 5: Verify against a real MongoDB locally, by hand**
 
 ```bash
 cd /home/rjodouin/Documents/git/nosm-verse/VERSE/src/ariadne4j
@@ -952,7 +958,7 @@ curl -s "localhost:8080/ariadne/api/node/1?sessionId=9f2c41"
 
 Expected: the last call returns the node XML with `Mr Bell, 58.` and the reset sentinel behaviour slice 1 verified, read back through the Mongo store. If no local Mongo is available, stop and report it rather than faking the result; the unit suite is already green without it.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add -A
