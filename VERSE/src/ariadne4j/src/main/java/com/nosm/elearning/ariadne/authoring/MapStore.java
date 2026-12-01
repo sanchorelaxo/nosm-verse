@@ -82,4 +82,34 @@ public interface MapStore {
 
     /** Removes an asset and renumbers the survivors' order 1..n. */
     void removeAsset(String slug, int nodeId, int assetId);
+
+    /**
+     * Names a counter on the map. The name is unique inside the map, so a
+     * repeated name is refused; {@code startValue} is the value a fresh
+     * play-through begins with, {@code visible} marks whether the value is shown
+     * and {@code outOf} is the target it counts toward.
+     */
+    Counter createCounter(String slug, String name, int startValue, boolean visible, int outOf);
+
+    /** The map's counters in the order they were named. */
+    List<Counter> counters(String slug);
+
+    /**
+     * Sets the effect {@code nodeId} applies when it is visited: {@code counter}
+     * moves by {@code delta}. The counter is resolved against the map's counters,
+     * so a name the map does not define is refused. A node holds one effect per
+     * counter, so a second set replaces the first.
+     */
+    NodeCounterEffect setNodeEffect(String slug, int nodeId, String counter, int delta);
+
+    /**
+     * Guards a link with a condition: the option is offered only when
+     * {@code counter} compares to {@code value} under {@code op}. The counter is
+     * resolved against the map's counters, so a name the map does not define is
+     * refused.
+     */
+    MapLink setLinkCondition(String slug, int linkId, String counter, ConditionOp op, int value);
+
+    /** The counter effects {@code nodeId} applies, in the order they were set. */
+    List<NodeCounterEffect> effects(String slug, int nodeId);
 }

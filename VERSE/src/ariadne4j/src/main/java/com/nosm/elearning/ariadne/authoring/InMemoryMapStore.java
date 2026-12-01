@@ -41,6 +41,9 @@ public class InMemoryMapStore implements MapStore {
     private final Map<String, Integer> nextLinkId = new LinkedHashMap<>();
     private final Map<String, LinkedHashMap<Integer, NodeAsset>> assetsByMap = new LinkedHashMap<>();
     private final Map<String, Integer> nextAssetId = new LinkedHashMap<>();
+    private final Map<String, LinkedHashMap<String, Counter>> countersByMap = new LinkedHashMap<>();
+    private final Map<String, LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>>> effectsByMap =
+            new LinkedHashMap<>();
 
     @Override
     public Optional<AuthoringMap> map(String slug) {
@@ -386,6 +389,75 @@ public class InMemoryMapStore implements MapStore {
             all.put(s.id(), new NodeAsset(s.id(), s.nodeId(), s.type(), s.name(),
                     s.value(), s.target(), i + 1));
         }
+    }
+
+    @Override
+    public Counter createCounter(String slug, String name, int startValue, boolean visible, int outOf) {
+        AuthoringMap m = require(slug);
+        LinkedHashMap<String, Counter> existing = counterMap(slug);
+        if (existing.containsKey(name)) {
+            throw AuthoringException.conflict("counter " + name + " already exists");
+        }
+        Counter counter = new Counter(m.id(), name, startValue, visible, outOf);
+        existing.put(name, counter);
+        return counter;
+    }
+
+    @Override
+    public List<Counter> counters(String slug) {
+        require(slug);
+        return new ArrayList<>(counterMap(slug).values());
+    }
+
+    @Override
+    public NodeCounterEffect setNodeEffect(String slug, int nodeId, String counter, int delta) {
+        require(slug);
+        requireNode(slug, nodeId);
+        requireCounter(slug, counter);
+        NodeCounterEffect effect = new NodeCounterEffect(nodeId, counter, delta);
+        effectsById(slug).computeIfAbsent(nodeId, k -> new LinkedHashMap<>()).put(counter, effect);
+        return effect;
+    }
+
+    @Override
+    public MapLink setLinkCondition(String slug, int linkId, String counter, ConditionOp op, int value) {
+        require(slug);
+        requireCounter(slug, counter);
+        MapLink l = requireLink(slug, linkId);
+        MapLink updated = new MapLink(l.id(), l.mapId(), l.fromNodeId(), l.toNodeId(),
+                l.label(), l.order(), l.hidden(), new Condition(counter, op, value),
+                l.score(), l.recordsAnswer());
+        linksById(slug).put(linkId, updated);
+        return updated;
+    }
+
+    @Override
+    public List<NodeCounterEffect> effects(String slug, int nodeId) {
+        require(slug);
+        requireNode(slug, nodeId);
+        LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>> all = effectsByMap.get(slug);
+        if (all == null) {
+            return new ArrayList<>();
+        }
+        LinkedHashMap<String, NodeCounterEffect> byNode = all.get(nodeId);
+        return byNode == null ? new ArrayList<>() : new ArrayList<>(byNode.values());
+    }
+
+    private LinkedHashMap<String, Counter> counterMap(String slug) {
+        return countersByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
+    }
+
+    private LinkedHashMap<Integer, LinkedHashMap<String, NodeCounterEffect>> effectsById(String slug) {
+        return effectsByMap.computeIfAbsent(slug, k -> new LinkedHashMap<>());
+    }
+
+    /** Resolves a counter by name against the map, refusing one the map does not define. */
+    private Counter requireCounter(String slug, String name) {
+        Counter c = counterMap(slug).get(name);
+        if (c == null) {
+            throw AuthoringException.unprocessable("unknown counter " + name);
+        }
+        return c;
     }
 
     private AuthoringMap setStartNodeValue(String slug, AuthoringMap m, Integer nodeId) {
