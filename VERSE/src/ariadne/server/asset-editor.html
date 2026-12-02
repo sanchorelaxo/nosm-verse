@@ -3,127 +3,501 @@
 <head>
     <meta charset="utf-8">
     <title>Asset Editor</title>
-    <style>
-        body { font-family: sans-serif; margin: 1.5rem; max-width: 52rem; }
-        label { display: block; margin: 0.5rem 0; }
-        select, input[type="text"], textarea { min-width: 24rem; }
-        #nodeText { min-height: 6rem; background: #fff; }
-        .field { margin: 0.5rem 0; }
-        .field > span:first-child { display: block; }
-        .muted { color: #666; }
-        #scenePreview { display: block; max-width: 30rem; margin: 0.5rem 0; }
-        #assetList li { margin: 0.25rem 0; }
-        #linksList li { margin: 0.25rem 0; }
-        button.del { margin-left: 0.75rem; }
-        button.move { margin-left: 0.25rem; }
-        .hidden { display: none; }
-        .toolbar { float: right; display: flex; gap: 0.75rem; align-items: center; }
-        .toolbar a { text-decoration: none; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="vendor/quill/quill.snow.css">
+    <style>
+        :root {
+            --bg: #eef1f6;
+            --pane: #ffffff;
+            --ink: #1f2937;
+            --muted: #6b7280;
+            --line: #dde3ec;
+            --accent: #4c6ef5;
+            --accent-ink: #ffffff;
+            --danger: #e03131;
+            --radius: 10px;
+            --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 6px rgba(16, 24, 40, .05);
+            --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            font-family: var(--font);
+            font-size: 14px;
+            color: var(--ink);
+            background: var(--bg);
+            display: flex;
+            overflow: hidden;
+        }
+        .hidden { display: none !important; }
+        .muted { color: var(--muted); }
+
+        /* ============ left pane: authoring editor ============ */
+        #editorPane {
+            flex: 0 0 44rem;
+            min-width: 24rem;
+            max-width: 56vw;
+            height: 100%;
+            overflow-y: auto;
+            background: var(--pane);
+            border-right: 1px solid var(--line);
+            display: flex;
+            flex-direction: column;
+        }
+        .pane-header {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: var(--pane);
+            border-bottom: 1px solid var(--line);
+            padding: 0.9rem 1.25rem 0;
+        }
+        .titlebar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .titlebar h1 {
+            font-size: 1.15rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            margin: 0;
+        }
+        .toolbar { margin-left: auto; display: flex; gap: 0.6rem; align-items: center; }
+        .toolbar a {
+            color: var(--muted);
+            text-decoration: none;
+            font-weight: 500;
+            padding: 0.35rem 0.55rem;
+            border-radius: 6px;
+        }
+        .toolbar a:hover { color: var(--accent); background: #f1f4fd; }
+        #publishStatus { font-size: 0.8rem; }
+
+        .selectors {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+            margin: 0.9rem 0 0.4rem;
+        }
+        .selectors label { display: block; }
+        .selectors .lbl {
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted);
+            margin-bottom: 0.25rem;
+        }
+
+        /* tabs */
+        .tabs { display: flex; gap: 0.25rem; margin-top: 0.75rem; }
+        .tab {
+            appearance: none;
+            border: none;
+            background: transparent;
+            font: inherit;
+            font-weight: 600;
+            color: var(--muted);
+            padding: 0.55rem 1rem;
+            border-radius: 8px 8px 0 0;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+        }
+        .tab:hover { color: var(--ink); background: #f5f7fb; }
+        .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+        .pane-body { padding: 1.1rem 1.25rem 2rem; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* cards */
+        .card {
+            background: var(--pane);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 1rem 1.1rem;
+            margin-bottom: 1rem;
+        }
+        .card h2 {
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: var(--muted);
+            margin: 0 0 0.85rem;
+        }
+        .empty-state {
+            color: var(--muted);
+            background: #f7f9fc;
+            border: 1px dashed var(--line);
+            border-radius: var(--radius);
+            padding: 1.4rem;
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+
+        /* form controls */
+        label { display: block; margin: 0.6rem 0; font-weight: 500; }
+        label > .lbl {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 0.25rem;
+        }
+        input[type="text"], select, textarea {
+            font: inherit;
+            color: var(--ink);
+            background: #fff;
+            border: 1px solid #c9d2df;
+            border-radius: 8px;
+            padding: 0.45rem 0.6rem;
+            width: 100%;
+            max-width: 30rem;
+            transition: border-color .15s, box-shadow .15s;
+        }
+        input[type="text"]:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(76, 110, 245, .16);
+        }
+        button {
+            font: inherit;
+            font-weight: 600;
+            border-radius: 8px;
+            padding: 0.45rem 0.95rem;
+            cursor: pointer;
+            border: 1px solid #c9d2df;
+            background: #fff;
+            color: var(--ink);
+            transition: background .15s, border-color .15s, transform .05s;
+        }
+        button:hover:not(:disabled) { background: #f3f6fb; border-color: #aab6c8; }
+        button:active:not(:disabled) { transform: translateY(1px); }
+        button:disabled { opacity: 0.45; cursor: default; }
+        button.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-ink);
+        }
+        button.primary:hover:not(:disabled) { background: #3b5bdb; border-color: #3b5bdb; }
+        button.del {
+            margin-left: 0.6rem;
+            color: var(--danger);
+            border-color: #f1c0c0;
+            background: #fff5f5;
+            padding: 0.25rem 0.6rem;
+            font-size: 0.82rem;
+        }
+        button.del:hover:not(:disabled) { background: #ffe3e3; border-color: var(--danger); }
+        button.move {
+            margin-left: 0.3rem;
+            padding: 0.25rem 0.6rem;
+            font-size: 0.82rem;
+        }
+        input[type="checkbox"] { accent-color: var(--accent); width: 1rem; height: 1rem; vertical-align: -2px; }
+
+        .hint { font-size: 0.78rem; color: var(--muted); margin-top: 0.35rem; }
+        .status { font-size: 0.82rem; color: var(--muted); margin-left: 0.6rem; }
+
+        /* lists */
+        #assetList, #linksList { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+        #assetList li, #linksList li {
+            padding: 0.5rem 0.65rem;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            margin-bottom: 0.4rem;
+            background: #fbfcfe;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.15rem;
+        }
+        #assetList li .item-main, #linksList li .item-main { margin-right: auto; }
+
+        /* Quill inside the pane */
+        #nodeText { background: #fff; min-height: 7rem; }
+        #nodeText .ql-container { font-family: var(--font); font-size: 0.92rem; }
+        .ql-toolbar.ql-snow { border-radius: 8px 8px 0 0; border-color: #c9d2df; }
+        .ql-container.ql-snow { border-radius: 0 0 8px 8px; border-color: #c9d2df; }
+        #scenePreview { display: block; max-width: 100%; margin: 0.5rem 0; border-radius: 8px; }
+
+        /* ============ right pane: three.js preview ============ */
+        #threePane {
+            flex: 1;
+            height: 100%;
+            position: relative;
+            min-width: 22rem;
+            background: #0a0c10;
+        }
+        #threeCanvas { display: block; width: 100%; height: 100%; cursor: grab; }
+        #threePlaceholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #7d8797;
+            font-size: 0.95rem;
+            text-align: center;
+            padding: 2rem;
+            pointer-events: none;
+        }
+        #threeStatus {
+            position: absolute;
+            left: 14px;
+            bottom: 12px;
+            color: #9aa5b5;
+            font-size: 0.78rem;
+            background: rgba(10, 13, 18, 0.72);
+            padding: 0.3rem 0.65rem;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            pointer-events: none;
+            max-width: 70%;
+        }
+        #threeLegend {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            background: rgba(10, 13, 18, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            padding: 0.7rem 0.85rem;
+            color: #d7dde6;
+            font-size: 0.74rem;
+            max-width: 230px;
+            max-height: calc(100% - 28px);
+            overflow-y: auto;
+        }
+        #threeLegend h3 {
+            margin: 0 0 0.5rem;
+            font-size: 0.78rem;
+            text-align: center;
+            color: #d4af37;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            padding-bottom: 0.35rem;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .lg-row { display: flex; align-items: center; gap: 0.45rem; margin: 0.22rem 0; }
+        .lg-sw { width: 11px; height: 11px; border-radius: 50%; flex: 0 0 auto; }
+        .lg-sw.faded { opacity: 0.35; }
+        .lg-sep { border-top: 1px solid rgba(255, 255, 255, 0.12); margin: 0.45rem 0; }
+        #threeTooltip {
+            position: absolute;
+            left: 0;
+            top: 0;
+            z-index: 30;
+            max-width: 340px;
+            background: rgba(8, 10, 15, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 8px;
+            padding: 0.55rem 0.7rem;
+            color: #e8edf4;
+            font-size: 0.8rem;
+            line-height: 1.45;
+            pointer-events: none;
+        }
+        .tt-title { font-weight: 700; color: #fff; margin-bottom: 0.1rem; }
+        .tt-meta { color: #9fb4d8; font-size: 0.72rem; margin-bottom: 0.25rem; }
+        .tt-body { color: #cdd5e0; }
+
+        /* settings rows (ported from settings.html) */
+        #settingsList .row {
+            display: flex;
+            gap: 0.6rem;
+            align-items: center;
+            margin: 0.4rem 0;
+            flex-wrap: wrap;
+        }
+        #settingsList .key {
+            flex: 0 0 13rem;
+            font-weight: 600;
+            font-size: 0.84rem;
+            color: var(--ink);
+        }
+        #settingsList .row input[type="text"],
+        #settingsList .row input[type="number"],
+        #settingsList .row select { width: auto; flex: 1 1 12rem; min-width: 8rem; max-width: 20rem; }
+        #settingsList .row input[type="checkbox"] { width: 1.1rem; height: 1.1rem; flex: none; }
+        #settingsList .row button { padding: 0.3rem 0.7rem; font-size: 0.84rem; }
+        #settingsList .saved { color: #2b8a3e; font-weight: 600; }
+
+        /* narrow screens: stack the panes */
+        @media (max-width: 900px) {
+            body { flex-direction: column; overflow: auto; }
+            #editorPane { flex: none; width: 100%; max-width: none; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+            #threePane { flex: none; width: 100%; height: 60vh; min-width: 0; }
+        }
+    </style>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./vendor/three/three.module.js",
+            "three/addons/": "./vendor/three/"
+        }
+    }
+    </script>
 </head>
 <body>
-    <div class="toolbar">
-        <a id="settingsLink" href="settings.html" title="Settings">&#9881; Settings</a>
-        <button id="publishBtn" type="button">Publish</button>
-        <span id="publishStatus" class="muted"></span>
+    <!-- ============ LEFT: authoring editor ============ -->
+    <div id="editorPane">
+        <header class="pane-header">
+            <div class="titlebar">
+                <h1>Asset Editor</h1>
+                <div class="toolbar">
+                    <button id="publishBtn" type="button" class="primary">Publish</button>
+                    <span id="publishStatus" class="muted"></span>
+                </div>
+            </div>
+            <div class="selectors">
+                <label>
+                    <span class="lbl">Map</span>
+                    <select id="mapSelect"><option value="">Choose a map</option></select>
+                </label>
+                <label>
+                    <span class="lbl">Node</span>
+                    <select id="nodeSelect"><option value="">Choose a node</option></select>
+                </label>
+            </div>
+            <nav class="tabs" id="tabBar" aria-label="Editor sections">
+                <button type="button" class="tab active" data-tab="nodes">Nodes</button>
+                <button type="button" class="tab" data-tab="links">Links</button>
+                <button type="button" class="tab" data-tab="assets">Assets</button>
+                <button type="button" class="tab" data-tab="settings">&#9881; Settings</button>
+            </nav>
+        </header>
+
+        <main class="pane-body">
+            <!-- Nodes tab -->
+            <div class="tab-panel active" id="panel-nodes">
+                <p class="empty-state" id="nodesEmpty">Choose a map and a node to start editing.</p>
+                <section id="nodeEditSection" class="card hidden">
+                    <h2>Node</h2>
+                    <label>
+                        <span class="lbl">Title</span>
+                        <input type="text" id="nodeTitle" size="40">
+                    </label>
+                    <div class="field">
+                        <span class="lbl" style="display:block;font-size:0.78rem;font-weight:600;color:var(--muted);margin:0.6rem 0 0.25rem;">Text to display</span>
+                        <div id="nodeText"></div>
+                        <p class="hint">Bold, italic, underline, colour and lists survive the
+                        round trip; anything else is dropped when the node is saved.</p>
+                    </div>
+                    <label>
+                        <span class="lbl">Type</span>
+                        <select id="nodeType">
+                            <option value="START">START</option>
+                            <option value="MIDDLE">MIDDLE</option>
+                            <option value="END">END</option>
+                        </select>
+                    </label>
+                    <label class="muted" style="display:flex;align-items:center;gap:0.4rem;">
+                        <input type="checkbox" id="nodeVisitOnce"> Visit once only
+                    </label>
+                    <div style="margin-top:0.9rem;">
+                        <button id="nodeSave" type="button" class="primary">Save node</button>
+                        <span id="nodeStatus" class="status"></span>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Links tab -->
+            <div class="tab-panel" id="panel-links">
+                <p class="empty-state" id="linksEmpty">Choose a node to edit its links (options).</p>
+                <section id="linksSection" class="card hidden">
+                    <h2>Links (options)</h2>
+                    <ul id="linksList"></ul>
+                    <label>
+                        <span class="lbl">Label</span>
+                        <input type="text" id="linkLabel" size="20">
+                    </label>
+                    <label>
+                        <span class="lbl">Target node</span>
+                        <select id="linkTarget"></select>
+                    </label>
+                    <div style="margin-top:0.7rem;">
+                        <button id="addLinkBtn" type="button" class="primary">Add link</button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Assets tab -->
+            <div class="tab-panel" id="panel-assets">
+                <form id="assetForm" class="card">
+                    <h2>Add asset</h2>
+                    <label>
+                        <span class="lbl">Type</span>
+                        <select id="assetType">
+                            <option value="SLAnimation">SLAnimation</option>
+                            <option value="SLSound">SLSound</option>
+                            <option value="SLObject">SLObject</option>
+                            <option value="SLNotecard">SLNotecard</option>
+                            <option value="VPDText">VPDText</option>
+                            <option value="VPDImage">VPDImage</option>
+                            <option value="VPDMedia">VPDMedia</option>
+                            <option value="Scene">Scene</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span class="lbl">Name</span>
+                        <input type="text" id="assetName" size="40">
+                    </label>
+                    <div id="valueFields">
+                        <label>
+                            <span class="lbl">Value</span>
+                            <input type="text" id="assetValue" size="40">
+                        </label>
+                    </div>
+                    <div id="targetFields" class="hidden">
+                        <label>
+                            <span class="lbl">Target</span>
+                            <input type="text" id="assetTarget" size="40">
+                        </label>
+                    </div>
+                    <div id="sceneFields" class="hidden">
+                        <label>
+                            <span class="lbl">Scene archive</span>
+                            <select id="sceneValue"><option value="">Choose a scene</option></select>
+                        </label>
+                        <img id="scenePreview" alt="scene preview" class="hidden">
+                        <label class="muted" style="display:flex;align-items:center;gap:0.4rem;">
+                            <input type="checkbox" id="sceneDisplace"> Displace the previous scene (holodeck swap) on load
+                        </label>
+                        <p id="sceneNote" class="hint"></p>
+                    </div>
+                    <div style="margin-top:0.8rem;">
+                        <button type="submit" class="primary">Add asset</button>
+                    </div>
+                </form>
+                <div class="card">
+                    <h2>Assets on this node</h2>
+                    <ul id="assetList"></ul>
+                    <p class="hint" id="assetListEmpty">No node selected.</p>
+                </div>
+            </div>
+            <!-- Settings tab -->
+            <div class="tab-panel" id="panel-settings">
+                <div class="card">
+                    <h2>Settings</h2>
+                    <p class="hint" style="margin-top:0;">
+                        Instance-wide runtime knobs. Changes here are read by the in-world
+                        controller the next time it fetches <code>/api/settings</code>.
+                    </p>
+                    <div id="settingsList"><p class="hint">Loading…</p></div>
+                </div>
+            </div>
+        </main>
     </div>
 
-    <h1>Asset Editor</h1>
-
-    <label>Map
-        <select id="mapSelect"><option value="">Choose a map</option></select>
-    </label>
-    <label>Node
-        <select id="nodeSelect"><option value="">Choose a node</option></select>
-    </label>
-
-    <hr>
-
-    <section id="nodeEditSection" class="hidden">
-        <h2>Node</h2>
-        <label>Title
-            <input type="text" id="nodeTitle" size="40">
-        </label>
-        <div class="field">
-            <span>Text to display</span>
-            <div id="nodeText"></div>
-            <span class="muted">Bold, italic, underline, colour and lists survive the
-            round trip; anything else is dropped when the node is saved.</span>
-        </div>
-        <label>Type
-            <select id="nodeType">
-                <option value="START">START</option>
-                <option value="MIDDLE">MIDDLE</option>
-                <option value="END">END</option>
-            </select>
-        </label>
-        <label class="muted">
-            <input type="checkbox" id="nodeVisitOnce"> Visit once only
-        </label>
-        <button id="nodeSave" type="button">Save node</button>
-        <span id="nodeStatus" class="muted"></span>
-    </section>
-
-    <hr>
-
-    <section id="linksSection" class="hidden">
-        <h2>Links (options)</h2>
-        <ul id="linksList"></ul>
-        <label>Label
-            <input type="text" id="linkLabel" size="20">
-        </label>
-        <label>Target node
-            <select id="linkTarget"></select>
-        </label>
-        <button id="addLinkBtn" type="button">Add link</button>
-    </section>
-
-    <hr>
-
-    <form id="assetForm">
-        <label>Type
-            <select id="assetType">
-                <option value="SLAnimation">SLAnimation</option>
-                <option value="SLSound">SLSound</option>
-                <option value="SLObject">SLObject</option>
-                <option value="SLNotecard">SLNotecard</option>
-                <option value="VPDText">VPDText</option>
-                <option value="VPDImage">VPDImage</option>
-                <option value="VPDMedia">VPDMedia</option>
-                <option value="Scene">Scene</option>
-            </select>
-        </label>
-        <label>Name
-            <input type="text" id="assetName" size="40">
-        </label>
-        <div id="valueFields">
-            <label>Value
-                <input type="text" id="assetValue" size="40">
-            </label>
-        </div>
-        <div id="targetFields" class="hidden">
-            <label>Target
-                <input type="text" id="assetTarget" size="40">
-            </label>
-        </div>
-        <div id="sceneFields" class="hidden">
-            <label>Scene archive
-                <select id="sceneValue"><option value="">Choose a scene</option></select>
-            </label>
-            <img id="scenePreview" alt="scene preview" class="hidden">
-            <label class="muted">
-                <input type="checkbox" id="sceneDisplace"> Displace the previous scene (holodeck swap) on load
-            </label>
-            <p id="sceneNote" class="muted"></p>
-        </div>
-        <button type="submit">Add asset</button>
-    </form>
-
-    <hr>
-
-    <h2>Assets on this node</h2>
-    <ul id="assetList"></ul>
+    <!-- ============ RIGHT: three.js decision-tree preview ============ -->
+    <div id="threePane">
+        <canvas id="threeCanvas"></canvas>
+        <div id="threePlaceholder">Select a map to preview its decision tree.</div>
+        <div id="threeStatus"></div>
+        <div id="threeLegend"></div>
+        <div id="threeTooltip" class="hidden"></div>
+    </div>
 
     <script src="vendor/quill/quill.min.js"></script>
     <script>
@@ -174,6 +548,154 @@
         const publishBtn = document.getElementById('publishBtn');
         const publishStatus = document.getElementById('publishStatus');
 
+        // ---- event bus toward the 3D pane -------------------------------
+        // Dispatched after every successful mutation so the three.js preview
+        // re-fetches and re-renders without a page reload.
+        function notifyChanged(reason) {
+            window.dispatchEvent(new CustomEvent('ariadne:changed', {
+                detail: { slug: mapSelect.value, reason: reason }
+            }));
+        }
+
+        // ---- tabs --------------------------------------------------------
+        const tabBar = document.getElementById('tabBar');
+        tabBar.addEventListener('click', (e) => {
+            const btn = e.target.closest('.tab');
+            if (!btn) return;
+            for (const t of tabBar.querySelectorAll('.tab')) t.classList.toggle('active', t === btn);
+            const name = btn.dataset.tab;
+            for (const p of document.querySelectorAll('.tab-panel')) {
+                p.classList.toggle('active', p.id === 'panel-' + name);
+            }
+            if (name === 'settings') loadSettingsTab();
+        });
+
+        // ---- settings tab (ported from settings.html) ---------------------
+        // Inline so the right-hand Three.js pane stays mounted while editing
+        // settings; same /api/settings GET (XML) + per-key PUT as before.
+        const settingsList = document.getElementById('settingsList');
+        let settingsLoaded = false;
+
+        // Key -> form-element shape. Anything not listed here renders as a plain
+        // text input, so the backend remains the single source of validation.
+        // The values here mirror SettingsDefaults and SettingsRules in the API.
+        const SETTINGS_BOOLEANS = new Set([
+            'gShowNodeLabel', 'gShowHUD', 'gShowObjects', 'gShowSession',
+            'gQuickOption', 'gQuickStart'
+        ]);
+        const SETTINGS_SELECTS = {
+            textImageMode: ['off', 'auto', 'always'],
+            textImageWidth: ['512', '1024', '2048'],
+            textImageScale: ['small', 'medium', 'large']
+        };
+        const SETTINGS_NUMBERS = {
+            textImageSeconds: { min: 3, max: 30 },
+            oarMaxMb: { min: 1, max: 10240 }
+        };
+        const SETTINGS_INTEGER_KEYS = new Set([
+            'gPIVOTEChannel', 'gMediaCh', 'gMediaFace', 'maxOptions', 'sessionTtlMinutes'
+        ]);
+
+        async function loadSettingsTab() {
+            if (settingsLoaded) return;
+            settingsLoaded = true;
+            try {
+                const res = await fetch(base + '/api/settings');
+                const text = await res.text();
+                const doc = new DOMParser().parseFromString(text, 'application/xml');
+                const settings = doc.getElementsByTagName('setting');
+                settingsList.innerHTML = '';
+                for (const s of settings) {
+                    const key = s.getAttribute('name');
+                    const value = s.getAttribute('value');
+                    settingsList.appendChild(settingsRow(key, value == null ? '' : value));
+                }
+            } catch (err) {
+                settingsLoaded = false;
+                settingsList.innerHTML = '<p class="hint">Could not load settings: ' + err.message + '</p>';
+            }
+        }
+
+        function settingsRow(key, value) {
+            const div = document.createElement('div');
+            div.className = 'row';
+
+            const k = document.createElement('span');
+            k.className = 'key';
+            k.textContent = key;
+
+            const control = document.createElement(
+                key in SETTINGS_SELECTS ? 'select' : 'input'
+            );
+            let readValue;
+            let writeValue;
+
+            if (SETTINGS_BOOLEANS.has(key)) {
+                control.type = 'checkbox';
+                readValue = () => control.checked ? 'TRUE' : 'FALSE';
+                writeValue = v => { control.checked = String(v).toUpperCase() === 'TRUE'; };
+            } else if (key in SETTINGS_SELECTS) {
+                for (const opt of SETTINGS_SELECTS[key]) {
+                    const o = document.createElement('option');
+                    o.value = opt;
+                    o.textContent = opt;
+                    control.appendChild(o);
+                }
+                readValue = () => control.value;
+                writeValue = v => { control.value = v; };
+            } else {
+                const num = SETTINGS_NUMBERS[key];
+                if (num || SETTINGS_INTEGER_KEYS.has(key)) {
+                    control.type = 'number';
+                    if (num) {
+                        control.min = num.min;
+                        control.max = num.max;
+                    }
+                } else {
+                    control.type = 'text';
+                }
+                readValue = () => control.value;
+                writeValue = v => { control.value = v; };
+            }
+            writeValue(value);
+
+            const save = document.createElement('button');
+            save.type = 'button';
+            save.textContent = 'Save';
+
+            const status = document.createElement('span');
+            status.className = 'muted';
+
+            save.addEventListener('click', async () => {
+                status.textContent = '';
+                status.className = 'muted';
+                const res = await fetch(
+                    base + '/api/settings/' + key + '?value=' + encodeURIComponent(readValue()),
+                    { method: 'PUT' }
+                );
+                const body = await res.text();
+                if (res.ok) {
+                    const fresh = new DOMParser()
+                        .parseFromString(body, 'application/xml')
+                        .getElementsByTagName('setting')[0].getAttribute('value');
+                    writeValue(fresh);
+                    status.textContent = 'saved';
+                    status.className = 'saved';
+                } else {
+                    const err = new DOMParser()
+                        .parseFromString(body, 'application/xml')
+                        .getElementsByTagName('error')[0];
+                    status.textContent = 'refused: ' + (err ? err.textContent : res.status);
+                }
+            });
+
+            div.appendChild(k);
+            div.appendChild(control);
+            div.appendChild(save);
+            div.appendChild(status);
+            return div;
+        }
+
         function mb(sizeBytes) {
             return (sizeBytes / 1048576).toFixed(1);
         }
@@ -188,6 +710,13 @@
                 opt.textContent = m.name + ' (' + m.slug + ')';
                 mapSelect.appendChild(opt);
             }
+            // Convenience: with exactly one map, open it straight away. The
+            // dispatched change event drives both loadNodes() below and the
+            // 3D pane's own mapSelect listener.
+            if (maps.length === 1) {
+                mapSelect.value = maps[0].slug;
+                mapSelect.dispatchEvent(new Event('change'));
+            }
         }
 
         function clearNode() {
@@ -195,7 +724,10 @@
             currentLinks = [];
             nodeEditSection.classList.add('hidden');
             linksSection.classList.add('hidden');
+            document.getElementById('nodesEmpty').classList.remove('hidden');
+            document.getElementById('linksEmpty').classList.remove('hidden');
             document.getElementById('assetList').innerHTML = '';
+            document.getElementById('assetListEmpty').textContent = 'No node selected.';
         }
 
         async function loadNodes(slug) {
@@ -233,6 +765,9 @@
             nodeStatus.textContent = '';
             nodeEditSection.classList.remove('hidden');
             linksSection.classList.remove('hidden');
+            document.getElementById('nodesEmpty').classList.add('hidden');
+            document.getElementById('linksEmpty').classList.add('hidden');
+            document.getElementById('assetListEmpty').textContent = 'No assets on this node yet.';
             loadLinks();
             loadAssets(mapSelect.value, nodeId);
         }
@@ -257,6 +792,7 @@
                 if (i >= 0) nodes[i] = updated;
                 nodeStatus.textContent = 'Saved (rev ' + updated.revision + ')';
                 refreshNodeSelect();
+                notifyChanged('node-save');
             } else {
                 const err = await res.json();
                 nodeStatus.textContent = err.error || 'Failed to save node';
@@ -285,6 +821,7 @@
             });
             if (res.ok) {
                 currentNode = await res.json();
+                notifyChanged('visit-once');
             }
         }
 
@@ -303,9 +840,12 @@
             for (let idx = 0; idx < currentLinks.length; idx++) {
                 const l = currentLinks[idx];
                 const li = document.createElement('li');
-                li.textContent = (l.number || '?') + '. ' + l.label + ' -> node ' + (l.targetRef == null ? '?' : l.targetRef);
-                if (l.hidden) li.textContent += ' [hidden]';
-                if (l.warnings && l.warnings.length) li.textContent += ' [duplicate label]';
+                const main = document.createElement('span');
+                main.className = 'item-main';
+                main.textContent = (l.number || '?') + '. ' + l.label + ' -> node ' + (l.targetRef == null ? '?' : l.targetRef);
+                if (l.hidden) main.textContent += ' [hidden]';
+                if (l.warnings && l.warnings.length) main.textContent += ' [duplicate label]';
+                li.appendChild(main);
 
                 const up = document.createElement('button');
                 up.className = 'move';
@@ -320,6 +860,13 @@
                 down.disabled = idx === currentLinks.length - 1;
                 down.addEventListener('click', () => moveLink(idx, 1));
                 li.appendChild(down);
+
+                const hide = document.createElement('button');
+                hide.className = 'move';
+                hide.textContent = l.hidden ? 'Show' : 'Hide';
+                hide.title = l.hidden ? 'Make this option visible again' : 'Hide this option from players';
+                hide.addEventListener('click', () => setLinkHidden(l.id, !l.hidden));
+                li.appendChild(hide);
 
                 const del = document.createElement('button');
                 del.className = 'del';
@@ -340,12 +887,22 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ fromNodeId: currentNode.id, ids: ids })
             });
-            if (res.ok) loadLinks();
+            if (res.ok) { loadLinks(); notifyChanged('link-reorder'); }
         }
 
         async function deleteLink(linkId) {
-            await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/links/' + linkId, { method: 'DELETE' });
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/links/' + linkId, { method: 'DELETE' });
             loadLinks();
+            if (res.ok) notifyChanged('link-delete');
+        }
+
+        async function setLinkHidden(linkId, hidden) {
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/links/' + linkId + '/hidden', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ hidden: hidden })
+            });
+            if (res.ok) { loadLinks(); notifyChanged('link-hide'); }
         }
 
         async function addLink() {
@@ -361,6 +918,7 @@
             if (res.ok) {
                 linkLabel.value = '';
                 loadLinks();
+                notifyChanged('link-add');
             } else {
                 const err = await res.json();
                 alert(err.error || 'Failed to add link');
@@ -375,7 +933,8 @@
             if (res.ok) {
                 const map = await res.json();
                 publishStatus.textContent = 'Published revision ' + map.revision;
-                loadMaps();
+                await loadMaps();
+                notifyChanged('publish');
             } else if (res.status === 422) {
                 const body = await res.json();
                 const msgs = (body.errors || []).map(e => e.message).join('\n');
@@ -389,14 +948,19 @@
 
         async function loadAssets(slug, nodeId) {
             const list = document.getElementById('assetList');
+            const emptyNote = document.getElementById('assetListEmpty');
             list.innerHTML = '';
-            if (!slug || !nodeId) return;
+            if (!slug || !nodeId) { emptyNote.textContent = 'No node selected.'; return; }
             const res = await fetch(base + '/api/authoring/maps/' + slug + '/nodes/' + nodeId + '/assets');
             const assets = await res.json();
+            emptyNote.textContent = assets.length ? '' : 'No assets on this node yet.';
             for (const a of assets) {
                 const li = document.createElement('li');
-                li.textContent = a.order + '. ' + a.type + ' - ' + a.name;
-                if (a.value) li.textContent += ' > ' + a.value;
+                const main = document.createElement('span');
+                main.className = 'item-main';
+                main.textContent = a.order + '. ' + a.type + ' - ' + a.name;
+                if (a.value) main.textContent += ' > ' + a.value;
+                li.appendChild(main);
                 if (a.type === 'Scene') {
                     const flag = document.createElement('span');
                     flag.className = 'muted';
@@ -413,8 +977,9 @@
         }
 
         async function deleteAsset(slug, nodeId, assetId) {
-            await fetch(base + '/api/authoring/maps/' + slug + '/nodes/' + nodeId + '/assets/' + assetId, { method: 'DELETE' });
+            const res = await fetch(base + '/api/authoring/maps/' + slug + '/nodes/' + nodeId + '/assets/' + assetId, { method: 'DELETE' });
             loadAssets(slug, nodeId);
+            if (res.ok) notifyChanged('asset-delete');
         }
 
         async function loadScenes() {
@@ -496,6 +1061,7 @@
             });
             if (res.ok) {
                 loadAssets(slug, nodeId);
+                notifyChanged('asset-add');
             } else {
                 const err = await res.json();
                 alert(err.error || 'Failed to add asset');
@@ -505,5 +1071,6 @@
         loadMaps();
         loadScenes().then(onTypeChange);
     </script>
+    <script type="module" src="tree3d.js"></script>
 </body>
 </html>
