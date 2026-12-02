@@ -6,6 +6,7 @@ import com.nosm.elearning.ariadne.runtime.CounterView;
 import com.nosm.elearning.ariadne.runtime.NodeLibrary;
 import com.nosm.elearning.ariadne.runtime.NodeView;
 import com.nosm.elearning.ariadne.runtime.OptionLink;
+import com.nosm.elearning.ariadne.runtime.PublishedMap;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -135,6 +136,18 @@ public class AriadneNodeLibrary implements NodeLibrary {
     @Override
     public boolean hasMap(String mapSlug) {
         return store.map(mapSlug).isPresent();
+    }
+
+    @Override
+    public List<PublishedMap> publishedMaps() {
+        Comparator<AuthoringMap> byName = Comparator
+                .comparing((AuthoringMap map) -> map.name().toLowerCase())
+                .thenComparing(AuthoringMap::slug);
+        return store.maps().stream()
+                .filter(map -> map.status() == MapStatus.PUBLISHED)
+                .sorted(byName)
+                .map(map -> new PublishedMap(map.slug(), map.name()))
+                .toList();
     }
 
     private boolean conditionHolds(Condition condition, List<Counter> counters,

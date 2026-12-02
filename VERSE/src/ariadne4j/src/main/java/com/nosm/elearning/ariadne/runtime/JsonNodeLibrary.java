@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -41,5 +42,14 @@ public class JsonNodeLibrary implements NodeLibrary {
     @Override
     public boolean hasMap(String mapSlug) {
         return catalog().hasMap(mapSlug);
+    }
+
+    @Override
+    public List<PublishedMap> publishedMaps() {
+        // The JSON catalog has no display names, so the slug stands in as the name.
+        return catalog().slugs().stream()
+                .sorted()
+                .map(slug -> new PublishedMap(slug, slug))
+                .toList();
     }
 }

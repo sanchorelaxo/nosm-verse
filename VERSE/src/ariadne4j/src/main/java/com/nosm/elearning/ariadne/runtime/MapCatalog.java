@@ -90,4 +90,9 @@ public class MapCatalog {
     public boolean hasMap(String slug) {
         return maps.containsKey(slug);
     }
+
+    /** The published map slugs, in catalog (insertion) order. */
+    public List<String> slugs() {
+        return new ArrayList<>(maps.keySet());
+    }
 }

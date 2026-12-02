@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -30,6 +31,16 @@ public class NodeContractController {
         this.library = library;
         this.settings = settings;
         this.writer = writer;
+    }
+
+    /**
+     * The published maps a learner may choose at the registration booth. It is
+     * the read side (not the authoring list), so only PUBLISHED maps appear and
+     * each carries a display name, sorted by name for the paginated picker.
+     */
+    @GetMapping(value = "/api/maps", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<PublishedMap> maps() {
+        return library.publishedMaps();
     }
 
     @GetMapping(value = "/api/map/{slug}/node/{nodeId}", produces = XML)

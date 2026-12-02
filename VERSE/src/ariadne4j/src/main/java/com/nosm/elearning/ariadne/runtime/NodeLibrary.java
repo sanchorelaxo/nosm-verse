@@ -1,5 +1,6 @@
 package com.nosm.elearning.ariadne.runtime;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -21,4 +22,6 @@ public interface NodeLibrary {
     Optional<String> currentMapSlug();
 
     boolean hasMap(String mapSlug);
+
+    List<PublishedMap> publishedMaps();
 }
