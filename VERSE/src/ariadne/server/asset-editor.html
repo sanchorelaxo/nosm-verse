@@ -6,15 +6,29 @@
     <style>
         body { font-family: sans-serif; margin: 1.5rem; max-width: 52rem; }
         label { display: block; margin: 0.5rem 0; }
-        select, input[type="text"] { min-width: 24rem; }
+        select, input[type="text"], textarea { min-width: 24rem; }
+        #nodeText { min-height: 6rem; background: #fff; }
+        .field { margin: 0.5rem 0; }
+        .field > span:first-child { display: block; }
         .muted { color: #666; }
         #scenePreview { display: block; max-width: 30rem; margin: 0.5rem 0; }
         #assetList li { margin: 0.25rem 0; }
+        #linksList li { margin: 0.25rem 0; }
         button.del { margin-left: 0.75rem; }
+        button.move { margin-left: 0.25rem; }
         .hidden { display: none; }
+        .toolbar { float: right; display: flex; gap: 0.75rem; align-items: center; }
+        .toolbar a { text-decoration: none; }
     </style>
+    <link rel="stylesheet" href="vendor/quill/quill.snow.css">
 </head>
 <body>
+    <div class="toolbar">
+        <a id="settingsLink" href="settings.html" title="Settings">&#9881; Settings</a>
+        <button id="publishBtn" type="button">Publish</button>
+        <span id="publishStatus" class="muted"></span>
+    </div>
+
     <h1>Asset Editor</h1>
 
     <label>Map
@@ -23,6 +37,47 @@
     <label>Node
         <select id="nodeSelect"><option value="">Choose a node</option></select>
     </label>
+
+    <hr>
+
+    <section id="nodeEditSection" class="hidden">
+        <h2>Node</h2>
+        <label>Title
+            <input type="text" id="nodeTitle" size="40">
+        </label>
+        <div class="field">
+            <span>Text to display</span>
+            <div id="nodeText"></div>
+            <span class="muted">Bold, italic, underline, colour and lists survive the
+            round trip; anything else is dropped when the node is saved.</span>
+        </div>
+        <label>Type
+            <select id="nodeType">
+                <option value="START">START</option>
+                <option value="MIDDLE">MIDDLE</option>
+                <option value="END">END</option>
+            </select>
+        </label>
+        <label class="muted">
+            <input type="checkbox" id="nodeVisitOnce"> Visit once only
+        </label>
+        <button id="nodeSave" type="button">Save node</button>
+        <span id="nodeStatus" class="muted"></span>
+    </section>
+
+    <hr>
+
+    <section id="linksSection" class="hidden">
+        <h2>Links (options)</h2>
+        <ul id="linksList"></ul>
+        <label>Label
+            <input type="text" id="linkLabel" size="20">
+        </label>
+        <label>Target node
+            <select id="linkTarget"></select>
+        </label>
+        <button id="addLinkBtn" type="button">Add link</button>
+    </section>
 
     <hr>
 
@@ -57,6 +112,9 @@
                 <select id="sceneValue"><option value="">Choose a scene</option></select>
             </label>
             <img id="scenePreview" alt="scene preview" class="hidden">
+            <label class="muted">
+                <input type="checkbox" id="sceneDisplace"> Displace the previous scene (holodeck swap) on load
+            </label>
             <p id="sceneNote" class="muted"></p>
         </div>
         <button type="submit">Add asset</button>
@@ -67,12 +125,17 @@
     <h2>Assets on this node</h2>
     <ul id="assetList"></ul>
 
+    <script src="vendor/quill/quill.min.js"></script>
     <script>
         // The page is served under the app context path (e.g. /ariadne), so
         // derive the base from our own URL and keep every endpoint absolute.
         const base = location.pathname.replace(/\/asset-editor\.html$/, '');
         let scenes = [];
         let maxMb = 80;
+        let maps = [];
+        let nodes = [];
+        let currentNode = null;
+        let currentLinks = [];
 
         const mapSelect = document.getElementById('mapSelect');
         const nodeSelect = document.getElementById('nodeSelect');
@@ -84,13 +147,40 @@
         const scenePreview = document.getElementById('scenePreview');
         const sceneNote = document.getElementById('sceneNote');
 
+        const nodeEditSection = document.getElementById('nodeEditSection');
+        const nodeTitle = document.getElementById('nodeTitle');
+        const quill = new Quill('#nodeText', {
+            theme: 'snow',
+            placeholder: 'Mr Bell is pale and sweating.',
+            modules: {
+                toolbar: [
+                    ['bold', 'italic', 'underline'],
+                    [{ 'color': [] }],
+                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+                    ['clean']
+                ]
+            }
+        });
+        const nodeType = document.getElementById('nodeType');
+        const nodeVisitOnce = document.getElementById('nodeVisitOnce');
+        const nodeSave = document.getElementById('nodeSave');
+        const nodeStatus = document.getElementById('nodeStatus');
+
+        const linksSection = document.getElementById('linksSection');
+        const linksList = document.getElementById('linksList');
+        const linkLabel = document.getElementById('linkLabel');
+        const linkTarget = document.getElementById('linkTarget');
+
+        const publishBtn = document.getElementById('publishBtn');
+        const publishStatus = document.getElementById('publishStatus');
+
         function mb(sizeBytes) {
             return (sizeBytes / 1048576).toFixed(1);
         }
 
         async function loadMaps() {
             const res = await fetch(base + '/api/authoring/maps');
-            const maps = await res.json();
+            maps = await res.json();
             mapSelect.innerHTML = '<option value="">Choose a map</option>';
             for (const m of maps) {
                 const opt = document.createElement('option');
@@ -100,17 +190,200 @@
             }
         }
 
+        function clearNode() {
+            currentNode = null;
+            currentLinks = [];
+            nodeEditSection.classList.add('hidden');
+            linksSection.classList.add('hidden');
+            document.getElementById('assetList').innerHTML = '';
+        }
+
         async function loadNodes(slug) {
             nodeSelect.innerHTML = '<option value="">Choose a node</option>';
-            document.getElementById('assetList').innerHTML = '';
+            clearNode();
             if (!slug) return;
             const res = await fetch(base + '/api/authoring/maps/' + slug + '/nodes');
-            const nodes = await res.json();
+            nodes = await res.json();
             for (const n of nodes) {
                 const opt = document.createElement('option');
                 opt.value = n.id;
                 opt.textContent = n.id + ': ' + (n.title || n.text || '').slice(0, 60);
                 nodeSelect.appendChild(opt);
+            }
+        }
+
+        // The stored text is markup in the safe subset. An empty editor reads as
+        // an empty text, not as the blank paragraph Quill leaves behind.
+        function nodeTextHtml() {
+            return quill.getText().trim() ? quill.root.innerHTML : '';
+        }
+
+        function setNodeTextHtml(html) {
+            quill.setContents(quill.clipboard.convert({ html: html || '' }));
+        }
+
+        async function selectNode(nodeId) {
+            if (!nodeId) { clearNode(); return; }
+            currentNode = nodes.find(n => String(n.id) === String(nodeId));
+            if (!currentNode) return;
+            nodeTitle.value = currentNode.title || '';
+            setNodeTextHtml(currentNode.text);
+            nodeType.value = currentNode.type || 'MIDDLE';
+            nodeVisitOnce.checked = !!currentNode.visitOnce;
+            nodeStatus.textContent = '';
+            nodeEditSection.classList.remove('hidden');
+            linksSection.classList.remove('hidden');
+            loadLinks();
+            loadAssets(mapSelect.value, nodeId);
+        }
+
+        async function saveNode() {
+            if (!currentNode) return;
+            const body = {
+                title: nodeTitle.value,
+                text: nodeTextHtml(),
+                type: nodeType.value,
+                revision: currentNode.revision
+            };
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/nodes/' + currentNode.id, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                currentNode = updated;
+                const i = nodes.findIndex(n => n.id === updated.id);
+                if (i >= 0) nodes[i] = updated;
+                nodeStatus.textContent = 'Saved (rev ' + updated.revision + ')';
+                refreshNodeSelect();
+            } else {
+                const err = await res.json();
+                nodeStatus.textContent = err.error || 'Failed to save node';
+            }
+        }
+
+        function refreshNodeSelect() {
+            const slug = mapSelect.value;
+            if (!slug) return;
+            const opts = nodeSelect.options;
+            for (const n of nodes) {
+                for (const o of opts) {
+                    if (o.value === String(n.id)) {
+                        o.textContent = n.id + ': ' + (n.title || n.text || '').slice(0, 60);
+                    }
+                }
+            }
+        }
+
+        async function saveVisitOnce() {
+            if (!currentNode) return;
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/nodes/' + currentNode.id + '/visit-once', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ visitOnce: nodeVisitOnce.checked })
+            });
+            if (res.ok) {
+                currentNode = await res.json();
+            }
+        }
+
+        async function loadLinks() {
+            linksList.innerHTML = '';
+            linkTarget.innerHTML = '<option value="">Choose a node</option>';
+            for (const n of nodes) {
+                const opt = document.createElement('option');
+                opt.value = n.id;
+                opt.textContent = n.id + ': ' + (n.title || n.text || '').slice(0, 40);
+                linkTarget.appendChild(opt);
+            }
+            if (!currentNode) return;
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/nodes/' + currentNode.id + '/links');
+            currentLinks = await res.json();
+            for (let idx = 0; idx < currentLinks.length; idx++) {
+                const l = currentLinks[idx];
+                const li = document.createElement('li');
+                li.textContent = (l.number || '?') + '. ' + l.label + ' -> node ' + (l.targetRef == null ? '?' : l.targetRef);
+                if (l.hidden) li.textContent += ' [hidden]';
+                if (l.warnings && l.warnings.length) li.textContent += ' [duplicate label]';
+
+                const up = document.createElement('button');
+                up.className = 'move';
+                up.textContent = 'Up';
+                up.disabled = idx === 0;
+                up.addEventListener('click', () => moveLink(idx, -1));
+                li.appendChild(up);
+
+                const down = document.createElement('button');
+                down.className = 'move';
+                down.textContent = 'Down';
+                down.disabled = idx === currentLinks.length - 1;
+                down.addEventListener('click', () => moveLink(idx, 1));
+                li.appendChild(down);
+
+                const del = document.createElement('button');
+                del.className = 'del';
+                del.textContent = 'Delete';
+                del.addEventListener('click', () => deleteLink(l.id));
+                li.appendChild(del);
+
+                linksList.appendChild(li);
+            }
+        }
+
+        async function moveLink(idx, dir) {
+            const ids = currentLinks.map(l => l.id);
+            const swap = idx + dir;
+            const t = ids[idx]; ids[idx] = ids[swap]; ids[swap] = t;
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/links/reorder', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fromNodeId: currentNode.id, ids: ids })
+            });
+            if (res.ok) loadLinks();
+        }
+
+        async function deleteLink(linkId) {
+            await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/links/' + linkId, { method: 'DELETE' });
+            loadLinks();
+        }
+
+        async function addLink() {
+            if (!currentNode) return;
+            const toNodeId = linkTarget.value;
+            const label = linkLabel.value.trim();
+            if (!toNodeId || !label) { alert('Pick a target and enter a label.'); return; }
+            const res = await fetch(base + '/api/authoring/maps/' + mapSelect.value + '/nodes/' + currentNode.id + '/links', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ toNodeId: parseInt(toNodeId, 10), label: label })
+            });
+            if (res.ok) {
+                linkLabel.value = '';
+                loadLinks();
+            } else {
+                const err = await res.json();
+                alert(err.error || 'Failed to add link');
+            }
+        }
+
+        async function publish() {
+            const slug = mapSelect.value;
+            if (!slug) { alert('Pick a map first.'); return; }
+            publishStatus.textContent = 'Publishing...';
+            const res = await fetch(base + '/api/authoring/maps/' + slug + '/publish', { method: 'POST' });
+            if (res.ok) {
+                const map = await res.json();
+                publishStatus.textContent = 'Published revision ' + map.revision;
+                loadMaps();
+            } else if (res.status === 422) {
+                const body = await res.json();
+                const msgs = (body.errors || []).map(e => e.message).join('\n');
+                publishStatus.textContent = 'Cannot publish';
+                alert('Cannot publish:\n' + (msgs || 'unknown validation error'));
+            } else {
+                const err = await res.json();
+                publishStatus.textContent = err.error || 'Publish failed';
             }
         }
 
@@ -124,6 +397,12 @@
                 const li = document.createElement('li');
                 li.textContent = a.order + '. ' + a.type + ' - ' + a.name;
                 if (a.value) li.textContent += ' > ' + a.value;
+                if (a.type === 'Scene') {
+                    const flag = document.createElement('span');
+                    flag.className = 'muted';
+                    flag.textContent = a.displace ? '  [displace]' : '  [merge]';
+                    li.appendChild(flag);
+                }
                 const del = document.createElement('button');
                 del.className = 'del';
                 del.textContent = 'Delete';
@@ -184,8 +463,11 @@
         }
 
         mapSelect.addEventListener('change', () => loadNodes(mapSelect.value));
-        nodeSelect.addEventListener('change', () =>
-            loadAssets(mapSelect.value, nodeSelect.value));
+        nodeSelect.addEventListener('change', () => selectNode(nodeSelect.value));
+        nodeSave.addEventListener('click', saveNode);
+        nodeVisitOnce.addEventListener('change', saveVisitOnce);
+        document.getElementById('addLinkBtn').addEventListener('click', addLink);
+        publishBtn.addEventListener('click', publish);
         assetType.addEventListener('change', onTypeChange);
         sceneValue.addEventListener('change', refreshScenePreview);
 
@@ -199,6 +481,7 @@
             if (type === 'Scene') {
                 body.value = sceneValue.value;
                 if (!body.value) { alert('Pick a scene archive first.'); return; }
+                body.displace = document.getElementById('sceneDisplace').checked;
             } else {
                 body.value = document.getElementById('assetValue').value;
                 const isSl = type.startsWith('SL');

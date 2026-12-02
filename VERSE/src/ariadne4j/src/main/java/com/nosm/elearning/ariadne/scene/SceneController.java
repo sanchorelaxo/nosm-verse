@@ -2,6 +2,8 @@ package com.nosm.elearning.ariadne.scene;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.nosm.elearning.ariadne.authoring.SceneFiles;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,7 +24,12 @@ import java.util.Optional;
 @RequestMapping("/api/scene")
 public class SceneController {
 
-    public record SceneRequest(@JsonProperty("filename") String filename) {}
+    private static final Logger log = LoggerFactory.getLogger(SceneController.class);
+
+    public record SceneRequest(@JsonProperty("filename") String filename,
+                                @JsonProperty("displace") boolean displace) {
+        public SceneRequest(String filename) { this(filename, false); }
+    }
 
     private final SceneRegionService service;
     private final SceneFiles sceneFiles;
@@ -40,9 +47,12 @@ public class SceneController {
                     "No such scene archive: " + req.filename()));
         }
         try {
-            return ResponseEntity.ok(Map.of("loaded", service.loadScene(req.filename())));
+            return ResponseEntity.ok(Map.of("loaded", service.loadScene(req.filename(), req.displace())));
         } catch (ConsoleException e) {
-            return ResponseEntity.status(502).body(Map.of("error", "OpenSim console unavailable"));
+            // 502 for every console fault hid a plain 401 for hours; carry the reason
+            log.warn("scene load failed for {}: {}", req.filename(), e.getMessage());
+            return ResponseEntity.status(502)
+                    .body(Map.of("error", "OpenSim console unavailable: " + e.getMessage()));
         }
     }
 
@@ -56,7 +66,9 @@ public class SceneController {
         try {
             return ResponseEntity.ok(Map.of("deleted", service.unloadScene(req.filename())));
         } catch (ConsoleException e) {
-            return ResponseEntity.status(502).body(Map.of("error", "OpenSim console unavailable"));
+            log.warn("scene unload failed for {}: {}", req.filename(), e.getMessage());
+            return ResponseEntity.status(502)
+                    .body(Map.of("error", "OpenSim console unavailable: " + e.getMessage()));
         }
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(properties = {"ariadne.store=inmemory", "ariadne.oar.dir=target/test-scene-oar"})
 @AutoConfigureMockMvc
 @Import(SceneControllerTest.ConsoleStubConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class SceneControllerTest {
 
     @TestConfiguration
@@ -151,5 +153,16 @@ class SceneControllerTest {
                 .content("{\"filename\":\"lobby.oar\"}"))
            .andExpect(status().isBadGateway())
            .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test void the_502_carries_the_console_reason_so_a_401_is_not_hidden() throws Exception {
+        fake().failLoad = new ConsoleException("StartSession returned HTTP 401");
+
+        mvc.perform(post("/api/scene/load")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"filename\":\"lobby.oar\"}"))
+           .andExpect(status().isBadGateway())
+           .andExpect(jsonPath("$.error")
+                   .value("OpenSim console unavailable: StartSession returned HTTP 401"));
     }
 }

@@ -117,7 +117,7 @@ public class AriadneNodeLibrary implements NodeLibrary {
         List<AriadneAsset> assets = new ArrayList<>();
         for (NodeAsset asset : orderedAssets(snapshot.assets(), nodeId)) {
             assets.add(new AriadneAsset(asset.id(), asset.type(), asset.name(),
-                    asset.value(), asset.target()));
+                    asset.value(), asset.target(), asset.displace()));
         }
 
         boolean terminal = node.type() == NodeType.END;

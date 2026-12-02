@@ -72,7 +72,7 @@ public class MapCatalog {
         for (JsonNode asset : node.path("assets")) {
             assets.add(new AriadneAsset(asset.path("id").asInt(), asset.path("type").asText(),
                     asset.path("name").asText(), asset.path("value").asText(),
-                    asset.path("target").asText()));
+                    asset.path("target").asText(), asset.path("displace").asBoolean(false)));
         }
         return new NodeView(nodeId, node.path("label").asText(), node.path("title").asText(),
                 node.path("content").asText(), node.path("terminal").asBoolean(false), links, assets);

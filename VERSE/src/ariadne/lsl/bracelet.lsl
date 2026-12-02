@@ -8,6 +8,11 @@ float gSoundVolume = 0.8;
 // Current animation tracking
 string curr_anim = "";
 
+// ---- Ariadne session state (worn-item persistence) -------------------------
+integer G_STATE_CH = -687687;  // dedicated controller <-> bracelet handshake
+string gState = "";            // current session: A1|<ssid>|<node>|<user>
+// Reserved for future session metadata: a notecard named "state" in this object's inventory.
+
 assignSL(string type, string name, string val) {
     list valOpts = llParseString2List(val, ["|"], []);
     key owner = llGetOwner();
@@ -117,9 +122,20 @@ default {
     }
 
     state_entry() {
+        string desc = llGetObjectDesc();
         llSay(0, "[BRACELET DEBUG] Bracelet initialized (OpenSimulator OSSL version)");
         llListen(603, "", NULL_KEY, "");  // Asset delivery channel
         llListen(0, "", llGetOwner(), ""); // Owner chat for commands
+        llListen(G_STATE_CH, "", NULL_KEY, ""); // controller state handshake
+
+        // Self-restore on first rez: adopt a session the description already
+        // carries (e.g. after a script reset), otherwise start with none.
+        if (llGetSubString(desc, 0, 2) == "A1|") {
+            gState = desc;
+            llSay(0, "[BRACELET DEBUG] restored session from description: " + desc);
+        } else {
+            gState = "";
+        }
     }
 
     listen(integer ch, string name, key id, string msg) {
@@ -147,6 +163,26 @@ default {
             }
         }
         
+        if (ch == G_STATE_CH) {
+            if (llSubStringIndex(msg, "BQ|") == 0) {
+                // The controller asks whether we hold an active session.
+                string requester = llGetSubString(msg, 3, -1);
+                llRegionSayTo((key)requester, G_STATE_CH, "BS|" + gState);
+                llSay(0, "[BRACELET DEBUG] answered state query with '" + gState + "'");
+            } else if (llSubStringIndex(msg, "BW|") == 0) {
+                // The controller pushes a new session for us to keep.
+                gState = llGetSubString(msg, 3, -1);
+                llSetObjectDesc(gState);
+                llSay(0, "[BRACELET DEBUG] stored session: " + gState);
+            } else if (llSubStringIndex(msg, "BC|") == 0) {
+                // The controller asks us to forget the session: a reset/hardreset
+                // must truly break the run, not hand the stale node back on boot.
+                gState = "";
+                llSetObjectDesc("");
+                llSay(0, "[BRACELET DEBUG] cleared session on controller request");
+            }
+        }
+
         if (ch == 0) {
             // Handle owner chat commands (e.g., "chose:XX")
             if (llSubStringIndex(msg, "chose:") == 0) {

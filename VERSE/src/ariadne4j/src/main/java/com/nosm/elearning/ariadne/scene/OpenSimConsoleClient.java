@@ -1,5 +1,7 @@
 package com.nosm.elearning.ariadne.scene;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -31,6 +33,8 @@ import java.util.regex.Pattern;
 @Component
 public class OpenSimConsoleClient implements OpenSimConsole {
 
+    private static final Logger log = LoggerFactory.getLogger(OpenSimConsoleClient.class);
+
     private static final long DEFAULT_POLL_MILLIS = 200L;
     private static final long DEFAULT_TIMEOUT_MILLIS = 120_000L;
 
@@ -61,6 +65,11 @@ public class OpenSimConsoleClient implements OpenSimConsole {
         this.pollMillis = pollMillis;
         this.timeoutMillis = timeoutMillis;
         this.http = HttpClient.newHttpClient();
+        // Say what the client actually received, lengths only: a blank pair turns
+        // every scene swap into a 401, and that must be visible at startup rather
+        // than after a click in world.
+        log.info("OpenSim console {} credentials user_len={} pass_len={} (0 = unset)",
+                props.baseUrl(), props.user().length(), props.pass().length());
     }
 
     /** One parsed {@code <Line>} entry from {@code ReadResponses}. */
@@ -112,8 +121,7 @@ public class OpenSimConsoleClient implements OpenSimConsole {
                     request("/StartSession/", body, true),
                     HttpResponse.BodyHandlers.ofString());
             if (!is2xx(response)) {
-                throw new ConsoleException(
-                        "StartSession returned HTTP " + response.statusCode());
+                throw new ConsoleException(startSessionFailure(response.statusCode()));
             }
             Matcher m = SESSION_ID.matcher(response.body());
             if (!m.find()) {
@@ -126,6 +134,26 @@ public class OpenSimConsoleClient implements OpenSimConsole {
             Thread.currentThread().interrupt();
             throw new ConsoleException("Interrupted talking to OpenSim console", e);
         }
+    }
+
+    /**
+     * Explains a rejected session instead of echoing a bare status code: a 401
+     * here always means the app's console credentials do not match
+     * {@code [Network] ConsoleUser/ConsolePass} in OpenSim.ini.
+     */
+    private String startSessionFailure(int status) {
+        String base = "StartSession returned HTTP " + status;
+        if (status == 401 || status == 403) {
+            boolean blank = props.user() == null || props.user().isBlank()
+                    || props.pass() == null || props.pass().isBlank();
+            return base + (blank
+                    ? ": opensim.console.user/pass are blank. Set them (env OPENSSIM_CONSOLE_USER /"
+                            + " OPENSSIM_CONSOLE_PASS) to the ConsoleUser/ConsolePass from [Network]"
+                            + " in OpenSim.ini."
+                    : ": the OpenSim REST console rejected opensim.console.user/pass. They must match"
+                            + " ConsoleUser/ConsolePass under [Network] in OpenSim.ini.");
+        }
+        return base;
     }
 
     private List<RespLine> readResponses(String sessionId) {

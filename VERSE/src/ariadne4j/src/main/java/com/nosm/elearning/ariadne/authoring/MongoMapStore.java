@@ -360,7 +360,7 @@ public class MongoMapStore implements MapStore {
 
     @Override
     public NodeAsset addAsset(String slug, int nodeId, String type, String name,
-                              String value, String target) {
+                              String value, String target, boolean displace) {
         State s = require(slug);
         requireNode(s, nodeId);
         if (type == null || !ASSET_TYPES.contains(type)) {
@@ -392,7 +392,7 @@ public class MongoMapStore implements MapStore {
         }
         int id = ++s.nextAssetId;
         int order = maxAssetOrder(s, nodeId) + 1;
-        NodeAsset asset = new NodeAsset(id, nodeId, type, name, value, storedTarget, order);
+        NodeAsset asset = new NodeAsset(id, nodeId, type, name, value, storedTarget, order, displace);
         s.assets.put(id, asset);
         save(s);
         return asset;
@@ -421,7 +421,7 @@ public class MongoMapStore implements MapStore {
         for (int i = 0; i < idsInOrder.size(); i++) {
             NodeAsset a = s.assets.get(idsInOrder.get(i));
             NodeAsset reordered = new NodeAsset(a.id(), a.nodeId(), a.type(), a.name(),
-                    a.value(), a.target(), i + 1);
+                    a.value(), a.target(), i + 1, a.displace());
             s.assets.put(a.id(), reordered);
             if (i == 0) {
                 first = reordered;
@@ -446,7 +446,7 @@ public class MongoMapStore implements MapStore {
             NodeAsset survivor = survivors.get(i);
             s.assets.put(survivor.id(), new NodeAsset(survivor.id(), survivor.nodeId(),
                     survivor.type(), survivor.name(), survivor.value(),
-                    survivor.target(), i + 1));
+                    survivor.target(), i + 1, survivor.displace()));
         }
         save(s);
     }
@@ -976,7 +976,7 @@ public class MongoMapStore implements MapStore {
             }
             int fresh = ++assetId;
             target.assets.put(fresh, new NodeAsset(fresh, mappedNode, a.type(),
-                    a.name(), a.value(), a.target(), a.order()));
+                    a.name(), a.value(), a.target(), a.order(), a.displace()));
         }
         target.nextAssetId = assetId;
 

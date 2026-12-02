@@ -51,7 +51,7 @@ public class AssetController {
             validateScene(body.value());
         }
         NodeAsset created = store.addAsset(slug, id, body.type(), body.name(),
-                body.value(), body.target());
+                body.value(), body.target(), Boolean.TRUE.equals(body.displace()));
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -89,8 +89,12 @@ public class AssetController {
         return ResponseEntity.ok().build();
     }
 
-    /** The body of {@code POST .../assets}: the type, name, value and target. */
-    public record AssetCreate(String type, String name, String value, String target) {
+    /**
+     * The body of {@code POST .../assets}: the type, name, value and target,
+     * plus an optional {@code displace} flag for Scene assets (defaults false).
+     */
+    public record AssetCreate(String type, String name, String value, String target,
+                              Boolean displace) {
     }
 
     /** The body of {@code PATCH .../assets/reorder}: the asset ids in the new order. */

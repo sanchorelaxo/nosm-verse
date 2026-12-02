@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,6 +44,45 @@ class AssetEditorPageTest {
            .andExpect(content().string(containsString("option value=\"VPDText\"")))
            .andExpect(content().string(containsString("option value=\"VPDImage\"")))
            .andExpect(content().string(containsString("option value=\"VPDMedia\"")))
-           .andExpect(content().string(containsString("option value=\"Scene\"")));
+           .andExpect(content().string(containsString("option value=\"Scene\"")))
+           .andExpect(content().string(containsString("id=\"sceneDisplace\"")));
+    }
+
+    @Test
+    void serves_the_publish_gear_and_node_link_edit_controls() throws Exception {
+        mvc.perform(get("/asset-editor.html"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("id=\"settingsLink\"")))
+           .andExpect(content().string(containsString("id=\"publishBtn\"")))
+           .andExpect(content().string(containsString("id=\"nodeTitle\"")))
+           .andExpect(content().string(containsString("id=\"nodeText\"")))
+           .andExpect(content().string(containsString("id=\"nodeType\"")))
+           .andExpect(content().string(containsString("id=\"nodeSave\"")))
+           .andExpect(content().string(containsString("id=\"linksList\"")))
+           .andExpect(content().string(containsString("id=\"linkLabel\"")))
+           .andExpect(content().string(containsString("id=\"linkTarget\"")))
+           .andExpect(content().string(containsString("id=\"addLinkBtn\"")));
+    }
+
+    @Test
+    void the_node_text_editor_is_a_rich_text_control_from_the_vendored_copy() throws Exception {
+        mvc.perform(get("/asset-editor.html"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("vendor/quill/quill.min.js")))
+           .andExpect(content().string(containsString("vendor/quill/quill.snow.css")))
+           .andExpect(content().string(containsString("new Quill('#nodeText'")))
+           .andExpect(content().string(containsString("quill.root.innerHTML")))
+           // the build is offline hermetic: the page reaches no CDN at runtime
+           .andExpect(content().string(not(containsString("cdn."))));
+    }
+
+    @Test
+    void the_vendored_quill_bundle_is_served_from_the_static_root() throws Exception {
+        mvc.perform(get("/vendor/quill/quill.min.js"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("Quill")));
+        mvc.perform(get("/vendor/quill/quill.snow.css"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString(".ql-toolbar")));
     }
 }

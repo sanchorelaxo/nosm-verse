@@ -19,3 +19,6 @@ Thumbs.db
 # Runtime
 *.pid
 install-antigravity.sh
+
+# Ariadne runtime data (regenerated at startup; machine-specific paths/URLs)
+VERSE/src/ariadne4j/data/

@@ -75,7 +75,7 @@ public interface MapStore {
      * target, a second screen media asset and a thirteenth asset are all refused.
      * A {@code VPD*} type is stored with a null target.
      */
-    NodeAsset addAsset(String slug, int nodeId, String type, String name, String value, String target);
+    NodeAsset addAsset(String slug, int nodeId, String type, String name, String value, String target, boolean displace);
 
     /** The node's assets in authoring order (ascending {@code order}). */
     List<NodeAsset> assets(String slug, int nodeId);

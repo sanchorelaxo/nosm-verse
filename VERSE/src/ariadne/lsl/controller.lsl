@@ -50,6 +50,8 @@ string gNodeLabel;
 string gNodeDesc;
 string gNodeImage;
 string gNodeMedia;
+string gTextImageURL;
+integer gTextImageSeconds;
 string gNodeOptions;
 string gSSID;
 string gPIVOTEPrefix;
@@ -76,6 +78,7 @@ integer gSignupObjChannel = -8787;
 
 integer gPIVOTEChannel = 687686; // different for each master within 20m - MUST CHANGE ALL OBJECTS
 integer gMediaCh = -63342;
+integer gStateChannel = -687687; // dedicated controller <-> bracelet handshake
 integer gMediaFace = 0;
 integer gMediaLink = LINK_THIS;
 //integer gFauxIMChannel = -696969; // never gets used as channel, just a mask
@@ -90,6 +93,7 @@ list assetNames;
 list assetTargets;
 list assetValues;
 list assetIds;
+list assetDisplaces;
 list linkLabels;
 list linkRefs;
 
@@ -111,7 +115,7 @@ string gHelpURL;
 string gMenuURL;
 //string gIdleURL;
 string gUpdatingURL;
-string gQSParserPageURL = "http://142.51.75.11/ariadne4j/show.html";
+string gQSParserPageURL = "http://127.0.0.1:8080/ariadne/show.html";
 string gObjectBox = "PIVOTE Paramedic Equipment Box 1.0";
 integer gShowHUD=TRUE;
 integer gShowObjects=TRUE;
@@ -124,6 +128,21 @@ key gUserKey = NULL_KEY;
 string gNode = "";
 string oldNode = "";
 string urlroot;
+
+// A script restarts in default after a load oar or a region restart, so every
+// global around it comes back empty. The prim description is the only store
+// that travels with the prim inside the archive, so the session identity lives
+// there as:  A1|<ssid>|<node>|<user>
+string STATE_TAG = "A1";
+string gCurrentNode = "";  // node id of the page currently shown
+// TRUE while the outstanding node request is a restore. A restore shows the
+// card, but it must not re-run the node's actions: node 1 carries the arrival
+// scene, and replaying that swap on every reload re-captures this prim and
+// restores it again, forever.
+integer gRestoring = FALSE;
+integer gBraceletSettled = FALSE; // a bracelet answered the restore query
+float gStateWait = 2.0;           // seconds to wait for the bracelet on restore
+
 
 string gCase;
 list gOptions;
@@ -166,6 +185,9 @@ string getAssetAttribValById(string assetId, string attrib){
     integer i;
     for (i = 0; i < nAssets; i++) {
         if (assetId == llList2String(assetIds,i)){
+            if (attrib == "displace"){
+                return llList2String(assetDisplaces,i);
+            }
             if (attrib == "target"){
                 return llList2String(assetTargets,i);
             }else{
@@ -315,19 +337,17 @@ assignSL(string type, string target, string name, string val, integer duration){
     @out;
 }
 
-// Issue the load (or unload-then-load) for a Scene asset. Returns the llHTTPRequest key.
-key scene_issueSwap(string want) {
+// Issue the scene load. displace=TRUE clears the previous scene in one fast OAR
+// displacement (holodeck swap); displace=FALSE merges additively. Returns the
+// llHTTPRequest key.
+key scene_issueSwap(string want, integer displace) {
     gSceneNext = want;
-    if (gScenePrev == "") {               // nothing to clear: load the new scene directly
-        gScenePhase = 2;
-        return llHTTPRequest(gSceneURL + "/load",
-                [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
-                "{\"filename\":\"" + want + "\"}");
-    }
-    gScenePhase = 1;                      // clear the previous scene first
-    return llHTTPRequest(gSceneURL + "/unload",
+    string dispJson = "false";
+    if (displace) dispJson = "true";
+    gScenePhase = 2;
+    return llHTTPRequest(gSceneURL + "/load",
             [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
-            "{\"filename\":\"" + gScenePrev + "\"}");
+            "{\"filename\":\"" + want + "\",\"displace\":" + dispJson + "}");
 }
 
 resetParserConstants(){
@@ -360,6 +380,7 @@ resetElements(){
     assetTargets = [];
     assetValues = [];
     assetIds = [];//cAssetId
+    assetDisplaces = [];
 
     gNodeDesc= "";
     gNodeImage= "";
@@ -408,12 +429,18 @@ parseAssets(string body) {
             integer targetEnd = llSubStringIndex(assetBlock, "</target>");
             string target = llGetSubString(assetBlock, targetStart, targetEnd - 1);
 
+            // Extract displace
+            integer dispStart = llSubStringIndex(assetBlock, "<displace>") + 10;
+            integer dispEnd = llSubStringIndex(assetBlock, "</displace>");
+            string displace = llGetSubString(assetBlock, dispStart, dispEnd - 1);
+
             // Add to lists
             assetIds += [id];
             assetTypes += [type];
             assetNames += [name];
             assetValues += [value];
             assetTargets += [target];
+            assetDisplaces += [displace];
 
             llSay(0, "[CONTROLLER DEBUG] Parsed asset: id=" + id + ", type=" + type + ", name=" + name);
 
@@ -594,7 +621,23 @@ parseFeed(string body){
      llSay(0, "[CONTROLLER DEBUG] setSharedMediaUrl(): done");
  }
 
- string extractXmlTagValue(string body, string tag) {
+ string extractTagAttr(string body, string tag, string name) {
+    string openTag = "<" + tag + " ";
+    integer start = llSubStringIndex(body, openTag);
+    if (start == -1) return "";
+    integer end = llSubStringIndex(llGetSubString(body, start, -1), ">");
+    if (end == -1) return "";
+    string tagText = llGetSubString(body, start, start + end);
+    string needle = name + "=\"";
+    integer at = llSubStringIndex(tagText, needle);
+    if (at == -1) return "";
+    integer vs = at + llStringLength(needle);
+    integer close = llSubStringIndex(llGetSubString(tagText, vs, -1), "\"");
+    if (close == -1) return "";
+    return llGetSubString(tagText, vs, vs + close - 1);
+}
+
+string extractXmlTagValue(string body, string tag) {
      string openTag = "<" + tag + ">";
      string closeTag = "</" + tag + ">";
      integer start = llSubStringIndex(body, openTag);
@@ -860,6 +903,7 @@ config_load(string p, string v) {
 }
 
 option_start(key id) {
+    gRestoring = FALSE;   // a fresh run may load its scene
     llSay(0, "[CONTROLLER DEBUG] option_start() called by " + llKey2Name(id));
     sendChatCommand(gPlayerTrackingObjChannel, "reset");
     sendChatCommand(gPIVOTEChannel, gResetCommands);
@@ -879,6 +923,98 @@ option_start(key id) {
     } else {
         llSay(0, "[CONTROLLER DEBUG] Waiting for http_response event...");
     }
+}
+
+// ---- session identity that survives a reload ------------------------------
+
+persistState() {
+    if (gSSID == "") {
+        llSay(0, "[CONTROLLER DEBUG] persistState(): skipped, no session id yet");
+        return;
+    }
+    if (gCurrentNode == "") {
+        llSay(0, "[CONTROLLER DEBUG] persistState(): skipped, no node rendered yet (gNode='" + gNode + "')");
+        return;
+    }
+    string user = "";
+    if (gUserKey != NULL_KEY) user = (string)gUserKey;
+    string desc = STATE_TAG + "|" + gSSID + "|" + gCurrentNode + "|" + user;
+    if (desc == llGetObjectDesc()) {
+        llSay(0, "[CONTROLLER DEBUG] persistState(): already stored: " + desc);
+        return;
+    }
+    llSetObjectDesc(desc);
+    llRegionSay(gStateChannel, "BW|" + desc);
+    llSay(0, "[CONTROLLER DEBUG] persistState(): wrote '" + desc + "', readback='" + llGetObjectDesc() + "', pushed to bracelet");
+}
+
+list readState() {
+    string desc = llGetObjectDesc();
+    llSay(0, "[CONTROLLER DEBUG] readState(): desc='" + desc + "'");
+    if (llGetSubString(desc, 0, llStringLength(STATE_TAG)) != STATE_TAG + "|") {
+        llSay(0, "[CONTROLLER DEBUG] readState(): no state tag, starting from nothing");
+        return ["", "", ""];
+    }
+    list parts = llParseStringKeepNulls(llGetSubString(desc, llStringLength(STATE_TAG) + 1, -1), ["|"], []);
+    if (llGetListLength(parts) != 3) {
+        llSay(0, "[CONTROLLER DEBUG] readState(): bad field count " + (string)llGetListLength(parts) + " in '" + desc + "'");
+        return ["", "", ""];
+    }
+    return parts;
+}
+
+// Re-request the node the prim was showing. A new session is started only when
+// the prim carries no state at all, so neither a reload nor a click can drop
+// the user back to node 1, and no new session id is minted.
+resumeState(integer startIfEmpty) {
+    list saved = readState();
+    string ssid = llList2String(saved, 0);
+    string node = llList2String(saved, 1);
+    if (ssid == "" || node == "") {
+        if (startIfEmpty) {
+            llSay(0, "[CONTROLLER DEBUG] resumeState(): no saved session, starting fresh");
+            option_start(NULL_KEY);
+        } else {
+            llSay(0, "[CONTROLLER DEBUG] resumeState(): no saved session yet");
+        }
+        return;
+    }
+    if (node == "finish") node = "1";   // a finished run restarts at the root node
+    gSSID = ssid;
+    string user = llList2String(saved, 2);
+    if (user != "" && (key)user != NULL_KEY) gUserKey = (key)user;
+    gCurrentNode = node;
+    resetElementsFull();
+    llSay(0, "[CONTROLLER DEBUG] resumeState(): ssid=" + gSSID + " node=" + node);
+    gRestoring = TRUE;
+    Rq_getpage = llHTTPRequest(cTestURL + node + "?sessionId=" + gSSID, [HTTP_METHOD, "GET"], "");
+}
+
+// The path taken on script start and on region start. A prim that was saved
+// with state comes back on the node it was showing. A prim with no saved state
+// starts a run rather than sitting blank, so a load oar never needs a click.
+restoreOrStart() {
+    // The worn bracelet is the authoritative store; it survives OAR loads.
+    // Ask it first, then give it a short window to answer before falling back
+    // to the state this prim carried in its own description.
+    gBraceletSettled = FALSE;
+    llSetTimerEvent(gStateWait);
+    llRegionSay(gStateChannel, "BQ|" + (string)llGetKey());
+    llSay(0, "[CONTROLLER DEBUG] restoreOrStart(): asked bracelet for session");
+}
+
+// The no-bracelet path: restore whatever this prim's own description kept, or
+// start a fresh run so a reloaded prim never needs a click to show a card.
+restoreFromOwnState() {
+    list saved = readState();
+    string ssid = llList2String(saved, 0);
+    string node = llList2String(saved, 1);
+    if (ssid == "" || node == "") {
+        llSay(0, "[CONTROLLER DEBUG] restoreFromOwnState(): nothing saved, starting a fresh run");
+        option_start(NULL_KEY);
+        return;
+    }
+    resumeState(FALSE);
 }
 
 option_text() {
@@ -965,6 +1101,14 @@ option_option(integer num) {
 
         if (gUseNewParser) nodeName = llList2String(linkRefs, num); // is it that easy? must we subt by 1
         //llSay(0, "nodeName: "+nodeName + " - "+(string)llGetListLength(linkRefs) + " - "+ llList2CSV(linkRefs));
+        if (nodeName == "") {
+            // an empty ref means the <link> parse produced no targets; requesting
+            // /api/node/ only earns a 404 and leaves the face on "Updating..."
+            llSay(0, "[CONTROLLER DEBUG] option_option(" + (string)num + "): no link ref; linkRefs=" +
+                llList2CSV(linkRefs) + ", linkLabels=" + llList2CSV(linkLabels));
+            sendChatCommand(gMediaCh, gQSParserPageURL + "?options=" + llEscapeURL("No link target for option " + (string)num));
+            return;
+        }
 
         if (nodeName == "_start") {
             nodeName = "";
@@ -980,10 +1124,17 @@ option_option(integer num) {
         } else {
             if (nodeName != "") {
                 gCase = nodeName;
-                nodeName = llEscapeURL(nodeName);
-                //if (gUseNewParser) urlroot = cTestURL + "1.xml";
-                Rq_getnode = llHTTPRequest(urlroot+"&api=shownode&av="+llEscapeURL(llKey2Name(gUserKey))+
-                "&case="+nodeName, [HTTP_METHOD, "GET"], "");
+                if (gUseNewParser) {
+                    // the new API takes the node id in the path; the legacy
+                    // &api=shownode shape only earns a 400 from it
+                    Rq_getnode = llHTTPRequest(cTestURL + llEscapeURL(nodeName) + "?sessionId=" + gSSID +
+                        "&owner=" + llEscapeURL(llKey2Name(llGetOwner())), [HTTP_METHOD, "GET"], "");
+                } else {
+                    nodeName = llEscapeURL(nodeName);
+                    //if (gUseNewParser) urlroot = cTestURL + "1.xml";
+                    Rq_getnode = llHTTPRequest(urlroot+"&api=shownode&av="+llEscapeURL(llKey2Name(gUserKey))+
+                    "&case="+nodeName, [HTTP_METHOD, "GET"], "");
+                }
             }
         }
     }
@@ -1077,8 +1228,9 @@ state load_config
     state_entry()
     {
         sendChatCommand(0, "Please wait, loading configuration data ...");
-        sendChatCommand(gMediaCh, gQSParserPageURL + "?dtext
-        =Updating...");
+        // A newline inside a string literal sends dtext%0A...=Updating... to the
+        // media page; the option path already uses the clean ?options form.
+        sendChatCommand(gMediaCh, gQSParserPageURL + "?options=Updating...");
         sendChatCommand(gPIVOTEChannel, gResetCommands);
 
         if (llGetInventoryType(gXMLConfigCard) != INVENTORY_NOTECARD || llGetInventoryType(gConfigCard) != INVENTORY_NOTECARD)
@@ -1168,25 +1320,66 @@ state active
         lh = llListen(gPIVOTEChannel, "", NULL_KEY, "");
 
         lhd = llListen(gHolodeckChatChannel, "", NULL_KEY, "");
-        //  lhc = llListen(gCurrentContinuanceChannel, "", NULL_KEY, "");
+        lhc = llListen(gStateChannel, "", NULL_KEY, ""); // controller <-> bracelet handshake
+
+        // Restore the node the prim was showing; a prim with nothing saved
+        // starts a run so the face is never blank and no click is needed.
+        restoreOrStart();
 
     }
 
+    // The script comes back here with empty globals after a load oar or a
+    // region restart. Restore the saved node and re-issue the media so the
+    // card is on the prim without anyone touching it.
+    changed(integer change) {
+        if (change & CHANGED_REGION_START) {
+            llSay(0, "[CONTROLLER DEBUG] region started, restoring display");
+            restoreOrStart();
+        }
+    }
+
+    timer() {
+        llSetTimerEvent(0.0);
+        if (gBraceletSettled) {
+            llSay(0, "[CONTROLLER DEBUG] timer(): bracelet already answered, ignoring");
+            return;
+        }
+        llSay(0, "[CONTROLLER DEBUG] timer(): no bracelet answer, restoring from prim");
+        restoreFromOwnState();
+    }
+
     touch_start(integer num_detected) {
-        // Click on controller to start node traversal
+        // A click refreshes the current node. It must never restart the run:
+        // option_start() mints a new session and jumps to node 1.
         key toucher = llDetectedKey(0);
         llSay(0, "[CONTROLLER DEBUG] Touch detected from " + llKey2Name(toucher));
         // Allow owner or any user if gUserKey not yet set
         if (toucher == llGetOwner() || gUserKey == NULL_KEY) {
-            llSay(0, "[CONTROLLER DEBUG] Touch authorized, starting node traversal");
+            llSay(0, "[CONTROLLER DEBUG] Touch authorized, restoring the current node");
             gUserKey = toucher;
-            option_start(toucher);
+            resumeState(TRUE);
         } else {
             llSay(0, "[CONTROLLER DEBUG] Touch denied - not owner or registered user");
         }
     }
 
     listen(integer channel, string name, key id, string msg) {
+        if (channel == gStateChannel) {
+            if (llSubStringIndex(msg, "BS|") == 0) {
+                string desc = llGetSubString(msg, 3, -1);
+                gBraceletSettled = TRUE;
+                llSetTimerEvent(0.0);
+                if (llGetSubString(desc, 0, 2) == STATE_TAG + "|") {
+                    llSay(0, "[CONTROLLER DEBUG] adopting bracelet session: " + desc);
+                    llSetObjectDesc(desc);
+                    resumeState(FALSE);
+                } else {
+                    llSay(0, "[CONTROLLER DEBUG] bracelet has no session, restoring from prim");
+                    restoreFromOwnState();
+                }
+            }
+            return;
+        }
         integer update = FALSE;
         gUserKey = id;
         if (llSubStringIndex(msg, "user=") == 0) {
@@ -1203,6 +1396,10 @@ state active
             option_start(NULL_KEY);
         }
         if (msg == "reset") {
+            // A reset must break the run: clear the authoritative bracelet session
+            // and this prim's own state so the next boot starts truly fresh.
+            llSetObjectDesc("");
+            llRegionSay(gStateChannel, "BC|");
             state load_config;
         }
         if (msg == "options") {
@@ -1230,6 +1427,9 @@ state active
             option_help();
         }
         if (msg == "hardreset") {
+            // Same as reset, but also restart the script from scratch.
+            llSetObjectDesc("");
+            llRegionSay(gStateChannel, "BC|");
             llResetScript();
         }
         if (llSubStringIndex(msg, "node=") == 0) {
@@ -1242,7 +1442,9 @@ state active
             // fetch next scene
             //llWhisper(0, "Fetching Node "+msg+" from web ...");
 
-            sendChatCommand(gMediaCh, gUpdatingURL);
+            // /ariadne/updating is not served by the app (404); the show.html
+            // page with ?options=Updating... is what the option path already uses.
+            sendChatCommand(gMediaCh, gQSParserPageURL + "?options=Updating...");
             msg = llEscapeURL(msg);
 
             if (gUseNewParser) urlroot = cTestURL;
@@ -1265,18 +1467,9 @@ state active
 
     http_response(key request_id, integer status, list metadata, string body) {
         if (request_id == Rq_scene) {
-            llSay(0, "[CONTROLLER DEBUG] scene swap HTTP " + (string)status + " phase " + (string)gScenePhase);
+            llSay(0, "[CONTROLLER DEBUG] scene swap HTTP " + (string)status);
             if (status == 200) {
-                if (gScenePhase == 1) {           // previous scene cleared: load the next
-                    gScenePhase = 2;
-                    Rq_scene = llHTTPRequest(gSceneURL + "/load",
-                            [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
-                            "{\"filename\":\"" + gSceneNext + "\"}");
-                    return;                        // load still in flight
-                }
-                if (gScenePhase == 2) {           // next scene loaded: commit it
-                    gScenePrev = gSceneNext;
-                }
+                gScenePrev = gSceneNext;           // committed the loaded scene
             }
             gSceneNext = "";                       // done or failed: reset the transition
             gScenePhase = 0;
@@ -1296,10 +1489,29 @@ state active
         //gOptions = [];
         parseAssets(body);
         parseFeed(body);
+        if (gNode != "") {
+            gCurrentNode = gNode;   // resetElements() clears gNode at the end
+        }
+        // Write the prim before any asset runs. A scene asset makes the app
+        // snapshot the region while this script is still inside the response;
+        // if the write came after, the snapshot carried the previous node.
+        persistState();
+        // Only a restore of the saved node is action-free. A link click asks
+        // for its own node through Rq_getnode, so it still runs its actions.
+        integer restoring = gRestoring && (request_id == Rq_getpage);
+        gRestoring = FALSE;
+        llSay(0, "[CONTROLLER DEBUG] after parse: gNode='" + gNode + "', gCurrentNode='" + gCurrentNode +
+            "', gSSID='" + gSSID + "', localtext_len=" + (string)llStringLength(localtext));
 
         if (localtext == "") {
+            // <contentText> is the tag-stripped projection; printing the markup
+            // from <content> is what put literal <p><span ...> on the prim.
+            string pageText = extractXmlTagValue(body, "contentText");
             string contentText = extractXmlTagValue(body, "content");
-            if (contentText != "") {
+            if (pageText != "") {
+                localtext = pageText;
+                llSay(0, "[CONTROLLER DEBUG] extracted <contentText>: " + llGetSubString(localtext, 0, 120));
+            } else if (contentText != "") {
                 localtext = contentText;
                 llSay(0, "[CONTROLLER DEBUG] extracted <content>: " + llGetSubString(localtext, 0, 120));
             } else {
@@ -1310,6 +1522,11 @@ state active
         gPage = "node";
         gNodeMedia = "";
         gNodeImage = "";
+        gTextImageURL = extractTagAttr(body, "textImage", "src");
+        gTextImageSeconds = (integer)extractTagAttr(body, "textImage", "seconds");
+        if (gTextImageURL != "") {
+            llSay(0, "[CONTROLLER DEBUG] <textImage>: " + gTextImageURL);
+        }
 
 
         integer nAssets = llGetListLength(assetTypes);
@@ -1379,8 +1596,12 @@ state active
 
             if (llToLower(type) == "scene") {
                 string want = llStringTrim(value, STRING_TRIM);
-                if (want != "" && want != gScenePrev && gScenePhase == 0) {
-                    Rq_scene = scene_issueSwap(want);
+                if (restoring) {
+                    llSay(0, "[CONTROLLER DEBUG] restore: showing node, not re-running scene action '" + want + "'");
+                } else if (want != "" && want != gScenePrev && gScenePhase == 0) {
+                    integer disp = FALSE;
+                    if (getAssetAttribValById(id, "displace") == "true") disp = TRUE;
+                    Rq_scene = scene_issueSwap(want, disp);
                 }
                 done = TRUE;
             }
@@ -1412,9 +1633,16 @@ state active
             gOptions = extractXmlOptionValues(body);
         }
         llSay(0, "[CONTROLLER DEBUG] post-parse: linkLabels_len=" + (string)llGetListLength(linkLabels) + ", linkLabels=" + llList2CSV(linkLabels));
+        llSay(0, "[CONTROLLER DEBUG] post-parse: linkRefs_len=" + (string)llGetListLength(linkRefs) + ", linkRefs=" + llList2CSV(linkRefs));
         llSay(0, "[CONTROLLER DEBUG] post-parse: gOptions_len=" + (string)llGetListLength(gOptions) + ", gOptions=" + llList2CSV(gOptions));
 
-        option_text();
+        if (gTextImageURL != "") {
+            // the renderer already laid the node text out as a 4:3 card; give the
+            // media face that image instead of the show.html text page
+            sendChatCommand(gMediaCh, gTextImageURL);
+        } else {
+            option_text();
+        }
 
         @errorCatch;
         if (errorTXT != ""){

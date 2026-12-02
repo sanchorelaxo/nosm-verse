@@ -132,6 +132,22 @@ class OpenSimConsoleClientTest {
         }
     }
 
+    @Test void a_401_names_the_setting_that_is_missing() throws Exception {
+        // The REST console answers 401 when USER/PASS do not match [Network] in
+        // OpenSim.ini. Left as a bare status code it reads like "console down",
+        // which is how a blank opensim.console.user cost an afternoon.
+        AtomicReference<String> cmd = new AtomicReference<>();
+        HttpServer s = startConsole(cmd, null, 401);
+        try {
+            assertThatThrownBy(() -> client(s, "", "", 0).command("uptime"))
+                    .isInstanceOf(ConsoleException.class)
+                    .hasMessageContaining("401")
+                    .hasMessageContaining("OPENSSIM_CONSOLE_USER");
+        } finally {
+            s.stop(0);
+        }
+    }
+
     @Test void command_throws_when_the_console_is_unreachable() {
         // A port we just stopped (or an unused one) -> connection refused.
         int port = 1; // almost certainly nothing is listening

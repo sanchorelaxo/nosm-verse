@@ -164,10 +164,21 @@ class AssetAuthoringControllerTest {
     @Test void a_scene_needs_no_target_and_stores_a_null_one() throws Exception {
         givenMapWithNode("chest-pain-101");
         addAsset("chest-pain-101", 1,
-                "{\"type\":\"Scene\",\"name\":\"lobby\",\"value\":\"lobby.oar\"}")
+                "{\"type\":\"Scene\",\"name\":\"lobby\",\"value\":\"lobby.oar\",\"displace\":true}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.order", is(1)))
-            .andExpect(jsonPath("$.target", nullValue()));
+            .andExpect(jsonPath("$.target", nullValue()))
+            .andExpect(jsonPath("$.displace", is(true)));
+        mvc.perform(get("/api/authoring/maps/chest-pain-101/nodes/1/assets"))
+           .andExpect(jsonPath("$[0].displace", is(true)));
+    }
+
+    @Test void a_scene_asset_defaults_displace_to_false() throws Exception {
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"Scene\",\"name\":\"lobby\",\"value\":\"lobby.oar\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.displace", is(false)));
     }
 
     @Test void a_scene_must_name_a_file_in_the_scene_folder() throws Exception {
@@ -189,10 +200,11 @@ class AssetAuthoringControllerTest {
     @Test void a_scene_at_exactly_the_cap_is_accepted() throws Exception {
         givenMapWithNode("chest-pain-101");
         addAsset("chest-pain-101", 1,
-                "{\"type\":\"Scene\",\"name\":\"limit\",\"value\":\"limit.oar\"}")
+                "{\"type\":\"Scene\",\"name\":\"limit\",\"value\":\"limit.oar\",\"displace\":true}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.order", is(1)))
-            .andExpect(jsonPath("$.target", nullValue()));
+            .andExpect(jsonPath("$.target", nullValue()))
+            .andExpect(jsonPath("$.displace", is(true)));
     }
 
     @Test void a_second_screen_media_asset_is_refused() throws Exception {

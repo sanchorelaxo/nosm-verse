@@ -14,6 +14,9 @@
 //   2. Add this script to the prim
 //   3. Ensure the prim is owned by the parcel owner
 //   4. The controller.lsl will send media URLs on channel -63342
+//
+// The last url is kept in the prim description so a load oar or a region
+// restart brings the parcel media back without anyone touching the prim.
 
 integer gMediaCh = -63342;
 
@@ -23,62 +26,81 @@ string MEDIA_TYPE_HTML = "text/html";
 string MEDIA_TYPE_VIDEO = "video/mp4";
 string MEDIA_TYPE_PNG = "image/png";
 
-setParcelMedia(string url)
-{
-    // Determine media type from URL extension
-    string mediaType = MEDIA_TYPE_HTML;
+// The prim description carries the last url: A1M|<url>
+string LAST_TAG = "A1M|";
 
+string mediaTypeFor(string url)
+{
     string lowerUrl = llToLower(url);
 
-    if (llSubStringIndex(lowerUrl, ".jpg") != -1 || 
+    if (llSubStringIndex(lowerUrl, ".jpg") != -1 ||
         llSubStringIndex(lowerUrl, ".jpeg") != -1)
     {
-        mediaType = MEDIA_TYPE_IMAGE;
+        return MEDIA_TYPE_IMAGE;
     }
-    else if (llSubStringIndex(lowerUrl, ".png") != -1)
+    if (llSubStringIndex(lowerUrl, ".png") != -1)
     {
-        mediaType = MEDIA_TYPE_PNG;
+        return MEDIA_TYPE_PNG;
     }
-    else if (llSubStringIndex(lowerUrl, ".mp4") != -1)
+    if (llSubStringIndex(lowerUrl, ".mp4") != -1)
     {
-        mediaType = MEDIA_TYPE_VIDEO;
+        return MEDIA_TYPE_VIDEO;
     }
-    else if (llSubStringIndex(lowerUrl, ".webm") != -1)
+    if (llSubStringIndex(lowerUrl, ".webm") != -1)
     {
-        mediaType = "video/webm";
+        return "video/webm";
     }
-    else if (llSubStringIndex(lowerUrl, ".ogv") != -1 || 
-             llSubStringIndex(lowerUrl, ".ogg") != -1)
+    if (llSubStringIndex(lowerUrl, ".ogv") != -1 ||
+        llSubStringIndex(lowerUrl, ".ogg") != -1)
     {
-        mediaType = "video/ogg";
+        return "video/ogg";
     }
-    else if (llSubStringIndex(lowerUrl, ".gif") != -1)
+    if (llSubStringIndex(lowerUrl, ".gif") != -1)
     {
-        mediaType = "image/gif";
+        return "image/gif";
     }
-    else if (llSubStringIndex(lowerUrl, ".bmp") != -1)
+    if (llSubStringIndex(lowerUrl, ".bmp") != -1)
     {
-        mediaType = "image/bmp";
+        return "image/bmp";
     }
-    else if (llSubStringIndex(lowerUrl, ".html") != -1 || 
-             llSubStringIndex(lowerUrl, ".htm") != -1 ||
-             llSubStringIndex(lowerUrl, "http") != -1)
-    {
-        mediaType = MEDIA_TYPE_HTML;
-    }
+    return MEDIA_TYPE_HTML;
+}
 
-    // Set parcel media
+// Send a command list the sim can parse. PARCEL_MEDIA_COMMAND_SIZE takes TWO
+// integers (width, height); giving it one makes the command loop run off its
+// argument list, land on a string and throw InvalidCastException, which kills
+// the script until it is reset.
+applyParcelMedia(string url)
+{
+    string mediaType = mediaTypeFor(url);
+
     llParcelMediaCommandList([
-        PARCEL_MEDIA_COMMAND_URL, url,
+        PARCEL_MEDIA_COMMAND_DESC, "Ariadne Media",
+        PARCEL_MEDIA_COMMAND_SIZE, 1024, 768,
         PARCEL_MEDIA_COMMAND_TYPE, mediaType,
-        PARCEL_MEDIA_COMMAND_SIZE, 0,
-        PARCEL_MEDIA_COMMAND_DESC, "Ariadne Media"
+        PARCEL_MEDIA_COMMAND_URL, url
     ]);
 
-    // Also set the media texture on the prim face
     llSetTexture(TEXTURE_MEDIA, ALL_SIDES);
+}
 
-    llOwnerSay("Media set: " + url + " (type: " + mediaType + ")");
+persistLast(string url)
+{
+    string desc = LAST_TAG + url;
+    if (desc != llGetObjectDesc())
+    {
+        llSetObjectDesc(desc);
+    }
+}
+
+string readLast()
+{
+    string desc = llGetObjectDesc();
+    if (llGetSubString(desc, 0, 3) != LAST_TAG)
+    {
+        return "";
+    }
+    return llGetSubString(desc, 4, -1);
 }
 
 // Clear media display
@@ -89,7 +111,33 @@ clearParcelMedia()
         PARCEL_MEDIA_COMMAND_DESC, ""
     ]);
     llSetTexture(TEXTURE_BLANK, ALL_SIDES);
+    llSetObjectDesc("");
     llOwnerSay("Media cleared");
+}
+
+// Re-apply the stored url after a region reload, with no fresh message needed.
+replay()
+{
+    string url = readLast();
+    if (url == "")
+    {
+        llOwnerSay("Media Relay ready on channel " + (string)gMediaCh + " (nothing to replay)");
+        return;
+    }
+    applyParcelMedia(url);
+    llOwnerSay("Media replayed: " + url);
+}
+
+setParcelMedia(string url)
+{
+    if (url == "")
+    {
+        clearParcelMedia();
+        return;
+    }
+    persistLast(url);
+    applyParcelMedia(url);
+    llOwnerSay("Media set: " + url + " (type: " + mediaTypeFor(url) + ")");
 }
 
 default
@@ -98,7 +146,20 @@ default
     {
         llListen(gMediaCh, "", NULL_KEY, "");
         llSetText("Ariadne Media Relay", <1,1,1>, 1.0);
-        llOwnerSay("Media Relay ready on channel " + (string)gMediaCh);
+        replay();
+    }
+
+    on_rez(integer param)
+    {
+        replay();
+    }
+
+    changed(integer change)
+    {
+        if (change & CHANGED_REGION_START)
+        {
+            replay();
+        }
     }
 
     listen(integer channel, string name, key id, string msg)

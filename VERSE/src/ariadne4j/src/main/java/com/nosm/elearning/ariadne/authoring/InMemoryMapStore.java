@@ -329,7 +329,7 @@ public class InMemoryMapStore implements MapStore {
 
     @Override
     public NodeAsset addAsset(String slug, int nodeId, String type, String name,
-                              String value, String target) {
+                              String value, String target, boolean displace) {
         require(slug);
         requireNode(slug, nodeId);
         if (type == null || !ASSET_TYPES.contains(type)) {
@@ -361,7 +361,7 @@ public class InMemoryMapStore implements MapStore {
         }
         int id = nextAssetId.merge(slug, 1, Integer::sum);
         int order = maxAssetOrder(slug, nodeId) + 1;
-        NodeAsset asset = new NodeAsset(id, nodeId, type, name, value, storedTarget, order);
+        NodeAsset asset = new NodeAsset(id, nodeId, type, name, value, storedTarget, order, displace);
         assetsById(slug).put(id, asset);
         return asset;
     }
@@ -397,7 +397,7 @@ public class InMemoryMapStore implements MapStore {
         for (int i = 0; i < idsInOrder.size(); i++) {
             NodeAsset a = all.get(idsInOrder.get(i));
             NodeAsset reordered = new NodeAsset(a.id(), a.nodeId(), a.type(), a.name(),
-                    a.value(), a.target(), i + 1);
+                    a.value(), a.target(), i + 1, a.displace());
             all.put(a.id(), reordered);
             if (i == 0) {
                 first = reordered;
@@ -421,7 +421,7 @@ public class InMemoryMapStore implements MapStore {
         for (int i = 0; i < survivors.size(); i++) {
             NodeAsset s = survivors.get(i);
             all.put(s.id(), new NodeAsset(s.id(), s.nodeId(), s.type(), s.name(),
-                    s.value(), s.target(), i + 1));
+                    s.value(), s.target(), i + 1, s.displace()));
         }
     }
 
@@ -688,7 +688,7 @@ public class InMemoryMapStore implements MapStore {
                 }
                 int fresh = ++assetId;
                 targetAssets.put(fresh, new NodeAsset(fresh, mappedNode, a.type(),
-                        a.name(), a.value(), a.target(), a.order()));
+                        a.name(), a.value(), a.target(), a.order(), a.displace()));
             }
         }
         if (assetId > 0) {
