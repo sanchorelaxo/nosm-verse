@@ -135,6 +135,7 @@ string urlroot;
 // there as:  A1|<ssid>|<node>|<user>
 string STATE_TAG = "A1";
 string gCurrentNode = "";  // node id of the page currently shown
+string gMapSlug = "";      // map chosen at the booth; scopes node fetches to /api/map/<slug>/node/
 // TRUE while the outstanding node request is a restore. A restore shows the
 // card, but it must not re-run the node's actions: node 1 carries the arrival
 // scene, and replaying that swap on every reload re-captures this prim and
@@ -929,7 +930,7 @@ option_start(key id) {
     if (gSSID == "") {
         gSSID = llMD5String((string)llGetUnixTime() + (string)llGetOwner(), 0);
     }
-    string url = cTestURL+"1?sessionId="+gSSID; // Start with node 1
+    string url = nodeURL("1")+"?sessionId="+gSSID; // Start with node 1
     llSay(0, "[CONTROLLER DEBUG] Requesting node from: " + url);
     llSay(0, "[CONTROLLER DEBUG] URL length: " + (string)llStringLength(url));
     llSay(0, "[CONTROLLER DEBUG] About to call llHTTPRequest...");
@@ -940,6 +941,16 @@ option_start(key id) {
     } else {
         llSay(0, "[CONTROLLER DEBUG] Waiting for http_response event...");
     }
+}
+
+// The node URL for a fetch. With a map chosen at the booth the slug scopes the
+// route so the learner runs the scenario they picked; without one the legacy
+// /api/node/ base resolves the catalog's current map.
+string nodeURL(string node) {
+    if (gMapSlug != "") {
+        return "http://127.0.0.1:8080/ariadne/api/map/" + llEscapeURL(gMapSlug) + "/node/" + node;
+    }
+    return cTestURL + node;
 }
 
 // ---- session identity that survives a reload ------------------------------
@@ -955,7 +966,7 @@ persistState() {
     }
     string user = "";
     if (gUserKey != NULL_KEY) user = (string)gUserKey;
-    string desc = STATE_TAG + "|" + gSSID + "|" + gCurrentNode + "|" + user;
+    string desc = STATE_TAG + "|" + gSSID + "|" + gCurrentNode + "|" + user + "|" + gMapSlug;
     if (desc == llGetObjectDesc()) {
         llSay(0, "[CONTROLLER DEBUG] persistState(): already stored: " + desc);
         return;
@@ -970,13 +981,15 @@ list readState() {
     llSay(0, "[CONTROLLER DEBUG] readState(): desc='" + desc + "'");
     if (llGetSubString(desc, 0, llStringLength(STATE_TAG)) != STATE_TAG + "|") {
         llSay(0, "[CONTROLLER DEBUG] readState(): no state tag, starting from nothing");
-        return ["", "", ""];
+        return ["", "", "", ""];
     }
     list parts = llParseStringKeepNulls(llGetSubString(desc, llStringLength(STATE_TAG) + 1, -1), ["|"], []);
-    if (llGetListLength(parts) != 3) {
-        llSay(0, "[CONTROLLER DEBUG] readState(): bad field count " + (string)llGetListLength(parts) + " in '" + desc + "'");
-        return ["", "", ""];
+    integer n = llGetListLength(parts);
+    if (n != 3 && n != 4) {
+        llSay(0, "[CONTROLLER DEBUG] readState(): bad field count " + (string)n + " in '" + desc + "'");
+        return ["", "", "", ""];
     }
+    if (n == 3) parts += [""];   // legacy line had no slug: adopt an empty one
     return parts;
 }
 
@@ -1000,11 +1013,13 @@ resumeState(integer startIfEmpty) {
     gSSID = ssid;
     string user = llList2String(saved, 2);
     if (user != "" && (key)user != NULL_KEY) gUserKey = (key)user;
+    string slug = llList2String(saved, 3);
+    if (slug != "") gMapSlug = slug;   // a fresh booth pick survives a restore that carries no slug yet
     gCurrentNode = node;
     resetElementsFull();
     llSay(0, "[CONTROLLER DEBUG] resumeState(): ssid=" + gSSID + " node=" + node);
     gRestoring = TRUE;
-    Rq_getpage = llHTTPRequest(cTestURL + node + "?sessionId=" + gSSID, [HTTP_METHOD, "GET"], "");
+    Rq_getpage = llHTTPRequest(nodeURL(node) + "?sessionId=" + gSSID, [HTTP_METHOD, "GET"], "");
 }
 
 // The path taken on script start and on region start. A prim that was saved
@@ -1144,7 +1159,7 @@ option_option(integer num) {
                 if (gUseNewParser) {
                     // the new API takes the node id in the path; the legacy
                     // &api=shownode shape only earns a 400 from it
-                    Rq_getnode = llHTTPRequest(cTestURL + llEscapeURL(nodeName) + "?sessionId=" + gSSID +
+                    Rq_getnode = llHTTPRequest(nodeURL(llEscapeURL(nodeName)) + "?sessionId=" + gSSID +
                         "&owner=" + llEscapeURL(llKey2Name(llGetOwner())), [HTTP_METHOD, "GET"], "");
                 } else {
                     nodeName = llEscapeURL(nodeName);
@@ -1397,6 +1412,11 @@ state active
             }
             return;
         }
+        if (llSubStringIndex(msg, "map=") == 0) {
+            gMapSlug = llGetSubString(msg, 4, -1);
+            llSay(0, "[CONTROLLER DEBUG] map selected at the booth: '" + gMapSlug + "'");
+            return;
+        }
         integer update = FALSE;
         gUserKey = id;
         if (llSubStringIndex(msg, "user=") == 0) {
@@ -1474,7 +1494,11 @@ state active
 
             key thisowner = llGetOwner();
             string avname = llKey2Name(thisowner);
-            Rq_getnode = llHTTPRequest(urlroot+msg+"?sessionId="+gSSID+"&owner="+avname, [HTTP_METHOD, "GET"], "");
+            if (gUseNewParser) {
+                Rq_getnode = llHTTPRequest(nodeURL(msg)+"?sessionId="+gSSID+"&owner="+avname, [HTTP_METHOD, "GET"], "");
+            } else {
+                Rq_getnode = llHTTPRequest(urlroot+msg+"?sessionId="+gSSID+"&owner="+avname, [HTTP_METHOD, "GET"], "");
+            }
         }
 
         if (channel==gHolodeckChatChannel){

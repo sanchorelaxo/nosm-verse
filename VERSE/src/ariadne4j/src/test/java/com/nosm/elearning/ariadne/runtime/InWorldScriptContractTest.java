@@ -290,4 +290,67 @@ class InWorldScriptContractTest {
         assertThat(source).as("the merge-versus-displace choice is explicit")
             .contains("leadDisplace");
     }
+
+    @Test
+    void the_controller_scopes_node_fetches_to_the_map_chosen_at_the_booth() {
+        // A per-learner map: the booth announces its slug and every later node
+        // fetch goes to /api/map/<slug>/node/<id> instead of the legacy base,
+        // which always resolves the catalog's current map.
+        String source = script("controller.lsl");
+
+        assertThat(source).as("the map slug global exists")
+            .contains("string gMapSlug = \"\"");
+        assertThat(source).as("a helper builds the scoped url")
+            .contains("string nodeURL(string node)");
+        assertThat(source).as("the scoped route replaces the legacy base when a slug is set")
+            .contains("http://127.0.0.1:8080/ariadne/api/map/");
+    }
+
+    @Test
+    void the_controller_adopts_a_map_from_the_booth_before_reading_the_sender_as_the_learner() {
+        // The booth's key must never be recorded as the learner, so the map=
+        // branch runs before gUserKey = id grabs the sender.
+        String source = code(script("controller.lsl"));
+
+        assertThat(source.indexOf("llSubStringIndex(msg, \"map=\") == 0"))
+            .as("map= is a recognized command")
+            .isGreaterThanOrEqualTo(0);
+        assertThat(source.indexOf("llSubStringIndex(msg, \"map=\") == 0"))
+            .as("the map pick is consumed before the sender becomes the learner")
+            .isLessThan(source.indexOf("gUserKey = id"));
+    }
+
+    @Test
+    void the_controller_reads_and_persists_the_map_slug_in_the_prim_description() {
+        // The slug rides the description as a 4th field, but a legacy 3-field
+        // line must still parse (empty slug), so old prims keep restoring.
+        String source = code(script("controller.lsl"));
+
+        assertThat(source).as("a saved state carries a slug slot")
+            .contains("return [\"\", \"\", \"\", \"\"]");
+        assertThat(source).as("a legacy 3-field line is tolerated with an empty slug")
+            .contains("parts += [\"\"]");
+        assertThat(handler(source, "persistState() {")).as("the chosen slug is written with the session")
+            .contains("gMapSlug");
+    }
+
+    @Test
+    void the_regbooth_offers_the_published_maps_and_pages_them() {
+        String booth = script("regbooth.lsl");
+
+        assertThat(booth).as("the booth lists the published maps").contains("/api/maps");
+        assertThat(booth).as("a page size caps the dialog").contains("gPageSize");
+        assertThat(booth).as("the picker can page forward").contains("next");
+        assertThat(booth).as("the picker can page back").contains("prev");
+    }
+
+    @Test
+    void the_regbooth_emits_the_chosen_slug_on_the_controller_channel() {
+        String booth = code(script("regbooth.lsl"));
+
+        assertThat(booth).as("the chosen map is announced to the controller")
+            .contains("llRegionSay(gPIVOTEChannel, \"map=\"");
+        assertThat(booth).as("the booth shares the controller's pivote channel")
+            .contains("687686");
+    }
 }
