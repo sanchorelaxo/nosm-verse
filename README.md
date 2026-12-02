@@ -262,6 +262,11 @@ commands from the controller. Handles:
 Requires OSSL functions osAvatarPlayAnimation and osAvatarStopAnimation
 to be enabled in osslDefaultEnable.ini.
 
+The bracelet is also the authoritative in-world session state store: it holds
+the active (session id, node id, user) triple, answers BQ| / BS| / BW| queries
+and writes on channel -687687, and clears itself on reset/hardreset so a
+re-entry rebuilds state instead of reviving a stale session.
+
 ### media_relay.lsl
 
 Displays images, videos, and web pages on parcel media. Listens on channel
@@ -292,17 +297,34 @@ for standard operation but useful for builder workflows.
 
 ## Configuration
 
-### Ariadne4j (application.yml)
+### Ariadne4j (application.yml / application.properties)
 
 | Setting | Default | Description |
 |---------|---------|-------------|
 | server.port | 8080 | HTTP port for the REST API |
 | server.servlet.context-path | /ariadne | URL context path |
-| mongodb.uri | mongodb://localhost:27017 | MongoDB connection string |
-| mongodb.database | ariadne | Database name |
+| ariadne.store | mongo | Store backend: mongo (real data) or inmemory (tests only) |
+| ariadne.mongo.uri | mongodb://127.0.0.1:27017/ariadne | MongoDB connection string |
+| ariadne.oar.dir | ~/Downloads/OARS | Directory for scene OAR archives (*.oar / *.tgz) |
 | ariadne.session.ttl-hours | 1 | Session expiration (hours) |
 | ariadne.session.max-concurrent | 1000 | Max concurrent sessions |
+| opensim.console.url | http://127.0.0.1:9000 | OpenSimulator REST console base URL |
+| opensim.console.user / .pass | (blank) | Console credentials; never committed (see below) |
 | spring.web.resources.static-locations | file:.../VERSE/src/ariadne/server/ | Static web assets |
+
+The OpenSimulator REST console is authenticated against the ConsoleUser /
+ConsolePass under [Network] in OpenSim.ini. Ariadne4j reads
+opensim.console.user / opensim.console.pass, which must be supplied at launch
+as JVM system properties (env-var relaxed binding does not reach the @Value
+placeholders in this build):
+
+    ARIADNE_STORE=mongo \
+    java -Dopensim.console.user=<user> -Dopensim.console.pass=<pass> \
+      -jar target/ariadne4j-2.0.0.jar
+
+Never put the real credentials in application.properties. Leaving them blank
+turns every scene/OAR load into a 401, surfaced by the API as a 502 with the
+credential cause in the response body.
 
 ### OpenSimulator
 
@@ -347,6 +369,13 @@ xmllabel.AssetName=name
 | GET | /ariadne/api/node/{id}?sessionId={id} | Fetch node with session tracking |
 | POST | /ariadne/Users?action=register&aKey={key}&av={name} | Register a new user |
 | GET | /ariadne/show.html | MOAP display page (static, serves question UI) |
+| POST | /ariadne/api/scene/load | Load a scene OAR into the region: {"filename":"...","displace":false} |
+| POST | /ariadne/api/scene/unload | Remove a scene's objects by archive: {"filename":"..."} |
+
+Scene loads merge onto the region by default; set displace:true to clear the
+region first (holodeck swap). A load for the same OAR filename is ignored for
+10 seconds after the previous one, so a controller that reboots right after a
+swap does not re-trigger the load in a loop.
 
 ### Example API Response (Node 1)
 
@@ -432,6 +461,7 @@ SQL dump. Each type maps to a specific LSL handling behavior:
 | 9993 | gHolodeckChatChannel | Controller | Holodeck scene status |
 | -9993 | gHolodeckAPIChannel | Controller | Holodeck API |
 | -9898 | mvpch | Link Assign | Link assignment messages |
+| -687687 | gBraceletStateChannel | Bracelet, Controller | Session state store (BQ/BS/BW) |
 | 8793 | button_channel | Reg Booth | Registration dialog buttons |
 
 ## Testing
@@ -459,7 +489,8 @@ curl http://localhost:9000/simstatus/
 
 | Service | Log File |
 |---------|----------|
-| Ariadne4j | VERSE/src/ariadne4j/logs/ariadne-console.log |
+| Ariadne4j app | VERSE/src/ariadne4j/logs/ariadne.log |
+| Ariadne4j requests | VERSE/src/ariadne4j/logs/access.<date>.log |
 | OpenSimulator | ~/opensimulator/bin/opensim-console.log |
 | MongoDB | /var/log/mongodb/mongod.log |
 
