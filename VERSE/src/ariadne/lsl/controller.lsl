@@ -151,7 +151,10 @@ string gExerciseList = "";
 key Rq_getnode;
 key Rq_getpage;
 
-string gScenePrev = "";   // the OAR filename currently merged (last committed)
+list gLoadedScenes = [];  // OAR filenames currently merged into the region
+list gSceneQueue = [];    // a node's scene assets, loaded one at a time
+list gSceneDisplaces = [];// per-queued-scene displace flag, parallel to gSceneQueue
+integer gSceneLoadDisplace = FALSE; // in-flight load is a full displacement
 string gSceneNext = "";   // the OAR filename being transitioned to
 string gSceneURL;         // base of the scene load/unload endpoints (from config)
 key Rq_scene;             // llHTTPRequest handle for scene calls
@@ -342,12 +345,23 @@ assignSL(string type, string target, string name, string val, integer duration){
 // llHTTPRequest key.
 key scene_issueSwap(string want, integer displace) {
     gSceneNext = want;
+    gSceneLoadDisplace = displace;
     string dispJson = "false";
     if (displace) dispJson = "true";
     gScenePhase = 2;
     return llHTTPRequest(gSceneURL + "/load",
             [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json"],
             "{\"filename\":\"" + want + "\",\"displace\":" + dispJson + "}");
+}
+
+// Pop the scene we just committed and fire the next archive in a multi-scene
+// merge. Queued scenes always merge, whatever their authored displace flag.
+sceneContinue() {
+    if (llGetListLength(gSceneQueue) > 0) {
+        Rq_scene = scene_issueSwap(llList2String(gSceneQueue, 0), FALSE);
+        gSceneQueue = llDeleteSubList(gSceneQueue, 0, 0);
+        gSceneDisplaces = llDeleteSubList(gSceneDisplaces, 0, 0);
+    }
 }
 
 resetParserConstants(){
@@ -381,6 +395,9 @@ resetElements(){
     assetValues = [];
     assetIds = [];//cAssetId
     assetDisplaces = [];
+
+    gSceneQueue = [];
+    gSceneDisplaces = [];
 
     gNodeDesc= "";
     gNodeImage= "";
@@ -1468,11 +1485,16 @@ state active
     http_response(key request_id, integer status, list metadata, string body) {
         if (request_id == Rq_scene) {
             llSay(0, "[CONTROLLER DEBUG] scene swap HTTP " + (string)status);
-            if (status == 200) {
-                gScenePrev = gSceneNext;           // committed the loaded scene
+            if (status == 200 && gSceneNext != "") {
+                if (!gSceneLoadDisplace) {
+                    gLoadedScenes += [gSceneNext];     // merge: remember it
+                } else {
+                    gLoadedScenes = [gSceneNext];      // displace: wiped all predecessors
+                }
             }
             gSceneNext = "";                       // done or failed: reset the transition
             gScenePhase = 0;
+            sceneContinue();
             return;
         }
         llSay(0, "[CONTROLLER DEBUG] *** HTTP_RESPONSE EVENT TRIGGERED ***");
@@ -1598,10 +1620,15 @@ state active
                 string want = llStringTrim(value, STRING_TRIM);
                 if (restoring) {
                     llSay(0, "[CONTROLLER DEBUG] restore: showing node, not re-running scene action '" + want + "'");
-                } else if (want != "" && want != gScenePrev && gScenePhase == 0) {
-                    integer disp = FALSE;
-                    if (getAssetAttribValById(id, "displace") == "true") disp = TRUE;
-                    Rq_scene = scene_issueSwap(want, disp);
+                } else if (want != "" && llListFindList(gLoadedScenes, [want]) < 0 && llListFindList(gSceneQueue, [want]) < 0 && gScenePhase == 0) {
+                    // queue for a grouped load; the merge/displace choice is made once,
+                    // after the whole node's scene set is known
+                    gSceneQueue += [want];
+                    if (getAssetAttribValById(id, "displace") == "true") {
+                        gSceneDisplaces += ["true"];
+                    } else {
+                        gSceneDisplaces += ["false"];
+                    }
                 }
                 done = TRUE;
             }
@@ -1625,6 +1652,15 @@ state active
 
             }
 
+        }
+        // Fire this node's scenes. A lone displace scene wipes every predecessor;
+        // otherwise every scene merges (a node with several scenes stacks them all).
+        integer nScenes = llGetListLength(gSceneQueue);
+        if (nScenes > 0 && gScenePhase == 0) {
+            integer leadDisplace = (nScenes == 1 && llList2String(gSceneDisplaces, 0) == "true");
+            Rq_scene = scene_issueSwap(llList2String(gSceneQueue, 0), leadDisplace);
+            gSceneQueue = llDeleteSubList(gSceneQueue, 0, 0);
+            gSceneDisplaces = llDeleteSubList(gSceneDisplaces, 0, 0);
         }
         set_button("options", "show");
         if (llGetListLength(linkLabels) > 0) {

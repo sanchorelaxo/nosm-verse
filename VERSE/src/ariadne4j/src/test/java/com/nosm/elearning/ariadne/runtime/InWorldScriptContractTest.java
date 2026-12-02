@@ -261,4 +261,33 @@ class InWorldScriptContractTest {
         assertThat(source).contains("llSetObjectDesc(").contains("CHANGED_REGION_START");
         assertThat(handler(source, "state_entry()")).contains("replay");
     }
+
+    @Test
+    void a_node_with_several_scenes_stacks_them_all_as_a_merge() {
+        // Several scene assets on one node must load together in merge mode,
+        // never one displacing the others. The controller collects them into a
+        // queue and re-fires them one at a time with displace=false.
+        String source = code(script("controller.lsl"));
+
+        assertThat(source).as("scenes queue instead of firing immediately")
+            .contains("gSceneQueue += [want]");
+        assertThat(source).as("committed scenes are remembered as a set")
+            .contains("gLoadedScenes");
+        assertThat(source).as("every queued scene merges, whatever its flag")
+            .contains("scene_issueSwap(llList2String(gSceneQueue, 0), FALSE)");
+    }
+
+    @Test
+    void a_lone_displace_scene_removes_every_predecessor() {
+        // Only a single-scene node honours displace; a full displacement load
+        // wipes the region, so the tracked set must reset to just that scene.
+        String source = code(script("controller.lsl"));
+
+        assertThat(source).as("a lone scene still reads its displace flag")
+            .contains("nScenes == 1");
+        assertThat(source).as("a displacement load forgets the earlier scenes")
+            .contains("gLoadedScenes = [gSceneNext]");
+        assertThat(source).as("the merge-versus-displace choice is explicit")
+            .contains("leadDisplace");
+    }
 }
