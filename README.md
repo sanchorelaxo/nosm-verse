@@ -77,6 +77,7 @@ nosm-verse/
     start-ariadne.sh               # Start MongoDB, Ariadne4j, OpenSim
     stop-ariadne.sh                # Stop Ariadne4j and OpenSim
     backup-mongodb.sh              # MongoDB backup with 7-day retention
+    load-test-maps.py              # Load or reload the three test maps
   VERSE/
     src/
       ariadne/
@@ -204,6 +205,25 @@ Restore from backup:
 ```
 mongorestore --gzip --db ariadne /backups/ariadne/<timestamp>/
 ```
+
+## Test Maps
+
+Three disposable maps live in `scripts/load-test-maps.py`, which is the source of
+truth for their content: the NCLEX post-op calf pain scenario, the scene swap
+test, and the chest pain 101 skeleton. Load them into a running server:
+
+```
+./scripts/load-test-maps.py --list                    # what the server holds
+./scripts/load-test-maps.py                           # add missing maps, publish
+./scripts/load-test-maps.py --clear                   # delete these maps first
+./scripts/load-test-maps.py --clear --current scene-swap-test
+```
+
+`--clear` deletes only the three slugs defined in the script (a `$in` filter on
+`slug`) through `podman exec <container> mongosh`, then loads them fresh. The
+script is idempotent: a second run without `--clear` skips existing maps and
+already published revisions. `chest-pain-101` is marked draft because its node
+text is a placeholder, so it is loaded but never published.
 
 ## LSL Scripts
 
