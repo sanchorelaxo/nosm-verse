@@ -75,9 +75,10 @@ public class AssetLibrary {
     /**
      * The types the editor may offer, in the order it lists them: the corpus
      * folders whose name carries the SL/VPD prefix, sorted, then the
-     * folder-less runtime types (VPDText, Scene, Bundle). Resolved per call,
-     * because the folder lives in settings and a new corpus folder must take
-     * effect without a restart.
+     * folder-less runtime types (VPDText, Scene, Bundle). A folder with nothing
+     * to pick is left out, so the selector never opens onto a blank list.
+     * Resolved per call, because the folder lives in settings and a new corpus
+     * folder must take effect without a restart.
      */
     public List<TypeInfo> types() {
         List<TypeInfo> out = new ArrayList<>();
@@ -85,6 +86,7 @@ public class AssetLibrary {
         if (Files.isDirectory(root)) {
             readEntries(root).stream()
                     .filter(Files::isDirectory)
+                    .filter(AssetLibrary::hasContents)
                     .map(p -> p.getFileName().toString())
                     .filter(AssetTypeRules::isFolderType)
                     .sorted(String.CASE_INSENSITIVE_ORDER)
@@ -94,6 +96,25 @@ public class AssetLibrary {
             out.add(new TypeInfo(name, false, AssetTypeRules.familyOf(name)));
         }
         return out;
+    }
+
+    /**
+     * Whether a type folder holds anything an author could pick: a subdirectory
+     * that is not the {@code images/} preview folder, or a loose file. Hidden
+     * names do not count. The predicate mirrors {@link #list(String)}, so a type
+     * is offered exactly when opening it shows at least one entry.
+     */
+    private static boolean hasContents(Path folder) {
+        for (Path entry : readEntries(folder)) {
+            if (Files.isDirectory(entry)) {
+                if (!IMAGES.equals(entry.getFileName().toString())) {
+                    return true;
+                }
+            } else if (Files.isRegularFile(entry)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

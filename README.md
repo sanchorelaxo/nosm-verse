@@ -373,12 +373,27 @@ there. Both are only defaults: the live values are the `assetsDir` key on
 `/settings.html`, which is seeded from `ariadne.assets.dir` at startup and wins
 once an operator edits it (blank falls back to the property). A folder that does
 not exist is refused at save time, so a typo cannot leave the picker silently
-empty. The corpus is organised by Ariadne asset type
-(`SLAnimation/`, `SLSound/`, `SLObject/`, `SLTexture/`, `SLNotecard/`,
-`SLPackage/`, `SLClothing/`, `SLBodypart/`, `SLHud/`, `SLLandmark/`,
-`VPDImage/`, `VPDMedia/`, `_inbox/`) so bracelet content has one obvious home
-per type. `README.md` in that folder documents the naming rules, and
+empty.
+
+The corpus is organised by Ariadne asset type, and the folder name is the rule:
+any subdirectory of `ariadne.assets.dir` whose name starts with `SL` or `VPD` is
+an asset type (`SLAnimation/`, `SLBodypart/`, `SLClothing/`, `SLHud/`,
+`SLLandmark/`, `SLNotecard/`, `SLObject/`, `SLPackage/`, `SLSound/`,
+`SLTexture/`, `VPDImage/`, `VPDMedia/`). Bracelet content has one obvious home
+per type and no list of allowed folders needs keeping. The import staging folder
+(`_inbox/`), the archive folders (`OARS/`, `IARS/`) and loose files carry no
+prefix, so the picker never offers them. Three types have no folder and live only
+at runtime: `VPDText` (text an author types), `Scene` (an OAR) and `Bundle` (an
+IAR). `README.md` in the corpus folder documents the naming rules, and
 `DLC_DUPLICATES.txt` lists the Outworldz DLC archives already present.
+
+`GET /api/authoring/asset-types` returns that list (`name`, `hasFolder`,
+`family`) in the order the editor shows it. A prefix folder with nothing to pick
+(empty, or carrying only its `images/` previews) is left out, so a type is
+offered exactly when opening it shows something to choose. The asset-type
+selector and the 3D legend both read this list, so a corpus folder added tomorrow
+appears in both with no code change, and the map stores accept every type it
+yields.
 
 Every type folder has an `images/` subfolder holding one preview per entry,
 named after the entry's stem: `SLObject/67P.dae` pairs with
@@ -501,6 +516,10 @@ hands to the scene loader rather than to an LSL script: `Scene` (an OAR
 archive from `ariadne.oar.dir`) and `Bundle` (an IAR archive from
 `ariadne.iars.dir`). Both are validated on write and capped by `oarMaxMb` and
 `iarMaxMb`.
+
+The type an author picks in the editor comes from the corpus rule above, not
+from the table below. This table is the runtime handler catalogue: what each
+legacy type does once content of that type reaches an LSL script.
 
 26 legacy asset types are defined in the database, carried over from the
 original SQL dump. Each type maps to a specific LSL handling behavior:

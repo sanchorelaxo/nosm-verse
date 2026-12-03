@@ -141,14 +141,16 @@ Run -> failure (`asset-types` absent).
 
 Step 2. GREEN, `asset-editor.html`:
 - the `select` keeps only `<option value="">Loading types...</option>`;
-- `let assetTypeInfo = []` and `async function loadTypes()` fetching
+- `let assetTypes = []` and `async function loadAssetTypes()` fetching
   `base + '/api/authoring/asset-types'`, filling the select with one
-  `<option value=name>name</option>` each, keeping the list for `onTypeChange`;
+  `<option value=name>name</option>` each, marking the folder-less ones
+  `name + ' (no folder)'`, keeping the list for `onTypeChange`;
   on failure leave the placeholder (no invented list);
-- `onTypeChange` derives `isScene`/`isBundle`/`isSl`/`isVpd` from the name
-  (`=== 'Scene'`, `=== 'Bundle'`, `startsWith('SL')`, `startsWith('VPD')`) and
-  calls `loadLibrary(hasFolder ? name : '')`;
-- bootstrap becomes `Promise.all([loadScenes(), loadBundles(), loadTypes()]).then(onTypeChange);`.
+- `familyOf(type)` reads `family` from that list, and `onTypeChange` derives
+  `isScene`/`isBundle`/`isSl`/`isVpd` from the family (`SL` `VPD` `scene`
+  `bundle`, unknown types fall back to the `SL` lane) and calls
+  `loadLibrary(isSl || isVpd ? name : '')`;
+- bootstrap becomes `Promise.all([loadAssetTypes(), loadScenes(), loadBundles()]).then(onTypeChange);`.
 Run `mvn -B -o -Dtest=AssetEditorPageTest test` -> green. Stub `include_str` is
 forbidden; the page stays the source of truth. Commit.
 
@@ -169,6 +171,13 @@ a failure leaves the static legend intact.
 
 Step 2. Verify in a real browser against the live server (Task 7), not by reading
 the source. Commit.
+
+Tweak (user, same day): a prefix folder with nothing to pick is dropped from the
+list, so the selector never opens onto a blank pane and the legend never claims a
+color for a type the corpus does not have. Implemented in `AssetLibrary.types()`
+via `hasContents` (a subdirectory other than `images/`, or a loose file, hidden
+names excluded), pinned by `AssetLibraryTest.a_prefix_folder_with_nothing_to_pick_is_not_offered`.
+Folder-less types (VPDText, Scene, Bundle) are always offered.
 
 ## Task 7 - Docs, full suite, live proof
 

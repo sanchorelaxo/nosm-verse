@@ -252,6 +252,19 @@ class AssetLibraryTest {
                 .containsExactly("gate.dae");
     }
 
+    @Test
+    void a_prefix_folder_with_nothing_to_pick_is_not_offered() {
+        // A type the author can open but cannot pick from is noise: SLSound is
+        // empty (its only file is hidden) and SLTexture holds previews alone.
+        write("SLSound/.keep", 0);
+        write("SLTexture/images/orphan.png", 10);
+        write("SLObject/gate.dae", 10);
+
+        assertThat(library.types())
+                .extracting(AssetLibrary.TypeInfo::name)
+                .containsExactly("SLObject", "VPDText", "Scene", "Bundle");
+    }
+
     private static SettingsStore storeWith(Map<String, String> values) {
         InstanceSettings snapshot = new InstanceSettings(values);
         return new SettingsStore() {
