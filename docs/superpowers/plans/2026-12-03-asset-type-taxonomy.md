@@ -195,6 +195,25 @@ Folder-less types (VPDText, Scene, Bundle) are always offered.
   and the legend rows, and confirm they equal the JSON from
   `curl -s localhost:8080/ariadne/api/authoring/asset-types`; attach an
   `SLTexture` asset from the picker and confirm 201, not 422. Screenshot
-  `docs/images/asset-editor.png` regenerated if the legend changed.
+  `docs/screenshots/ariadne-editor.png` regenerated if the legend changed.
 - Commit the docs together; report the curl JSON, the observed option list and
   the observed legend rows verbatim.
+
+### Outcome (2026-12-03)
+
+- Full suite `mvn -B -o test`: Tests run 354, Failures 0, Errors 0, BUILD SUCCESS.
+- Validator: `files=16 scenarios=215 steps=869 problems=0`, exit 0 (was 214/866
+  before the filtering scenario and the two Background rewrites).
+- Live `GET /ariadne/api/authoring/asset-types` on the real corpus:
+  `SLNotecard, SLObject, SLTexture, VPDText, Scene, Bundle`. Nine prefix folders
+  in the corpus hold nothing (SLAnimation, SLBodypart, SLClothing, SLHud,
+  SLLandmark, SLPackage, SLSound, VPDImage, VPDMedia) and are no longer offered.
+- Observed select options: `SLNotecard`, `SLObject`, `SLTexture`,
+  `VPDText (no folder)`, `Scene (no folder)`, `Bundle (no folder)`.
+- Observed legend rows: `SLNotecard asset`, `SLObject asset`, `SLTexture asset`,
+  `VPDText asset`, `Scene asset`, `Bundle asset`, under the node and link rows.
+- Live attach: `POST /ariadne/api/authoring/maps/nclex-post-op-hip-replacement-calf-pain/nodes/1/assets`
+  with `{"type":"SLTexture", ...}` returned 201; the probe asset was deleted
+  again (200) and the node lists zero assets.
+- `docs/screenshots/ariadne-editor.png` regenerated (the old one still carried
+  the eight-row hand-kept legend).
