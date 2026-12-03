@@ -96,6 +96,8 @@ nosm-verse/
     stop-ariadne.sh                # Stop Ariadne4j and OpenSim
     backup-mongodb.sh              # MongoDB backup with 7-day retention
     load-test-maps.py              # Load or reload the three test maps
+    lib/mongo.sh                   # "Is MongoDB up?" logic used by start-ariadne.sh
+    tests/test-ensure-mongo.sh     # Tests for lib/mongo.sh (hermetic, no real Mongo)
   VERSE/
     src/
       ariadne/
@@ -146,7 +148,12 @@ nosm-verse/
 
 - **Java 21** (OpenJDK or Temurin)
 - **Maven 3.8+** (for building Ariadne4j)
-- **MongoDB 6.0+** (running on localhost:27017)
+- **MongoDB 6.0+** on localhost:27017 -- as a podman/docker container is
+  simplest; this host runs it as the container `ariadne-mongo`:
+  ```
+  podman run -d --name ariadne-mongo -p 127.0.0.1:27017:27017 \
+      -v ariadne-mongo-data:/data/db docker.io/library/mongo:7
+  ```
 - **OpenSimulator** (installed at ~/opensimulator/bin/)
 - **.NET 8 SDK** (required by OpenSimulator)
 - **OpenSim-compatible viewer** (Singularity, Firestorm, or Cool VL Viewer)
@@ -192,7 +199,9 @@ nosm-verse/
    ```
    ./scripts/start-ariadne.sh
    ```
-   This starts MongoDB (if needed), Ariadne4j, and OpenSimulator.
+   This checks MongoDB first (starting the `ariadne-mongo` podman container
+   if it is stopped) and aborts cleanly if MongoDB cannot be reached, then
+   starts Ariadne4j and OpenSimulator. It never prompts for a password.
 
 6. Verify services are running:
    ```
@@ -566,7 +575,7 @@ curl http://localhost:9000/simstatus/
 | Ariadne4j app | VERSE/src/ariadne4j/logs/ariadne.log |
 | Ariadne4j requests | VERSE/src/ariadne4j/logs/access.<date>.log |
 | OpenSimulator | ~/opensimulator/bin/opensim-console.log |
-| MongoDB | /var/log/mongodb/mongod.log |
+| MongoDB | `podman logs ariadne-mongo` |
 
 ## Project History
 

@@ -7,6 +7,9 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ARIADNE_DIR="$PROJECT_ROOT/VERSE/src/ariadne4j"
 OPENSIM_DIR="$HOME/opensimulator/bin"
 
+# shellcheck source=lib/mongo.sh
+source "$SCRIPT_DIR/lib/mongo.sh"
+
 echo "=== Ariadne Development Environment Startup ==="
 echo "Project root: $PROJECT_ROOT"
 echo ""
@@ -20,12 +23,10 @@ sleep 2
 # Verify MongoDB is running
 echo ""
 echo "Checking MongoDB..."
-if systemctl is-active --quiet mongod; then
-    echo "  MongoDB is running"
-else
-    echo "  Starting MongoDB..."
-    sudo systemctl start mongod
-    sleep 2
+if ! ensure_mongo; then
+    echo ""
+    echo "Aborting: Ariadne4j runs with ARIADNE_STORE=mongo and cannot start without it."
+    exit 1
 fi
 
 # Start Ariadne4j
