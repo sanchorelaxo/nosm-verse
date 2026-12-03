@@ -115,15 +115,46 @@ class AssetLibraryTest {
     }
 
     @Test
-    void the_unsorted_folder_is_readable_so_imported_packs_can_be_picked() {
+    void a_folder_without_the_sl_or_vpd_prefix_is_not_a_type() {
+        // _inbox is the import staging area, not a type: the prefix rule drops
+        // it, so the picker never offers it and the server never serves it.
         write("_inbox/Cottage Pack/roof.dae", 10);
         write("_inbox/Cottage Pack/wall.dae", 10);
 
-        AssetLibrary.Listing listing = library.list("_inbox").orElseThrow();
+        assertThat(library.list("_inbox")).isEmpty();
+        assertThat(library.image("_inbox", "Cottage Pack")).isEmpty();
+    }
 
-        assertThat(listing.kind()).isEqualTo("collections");
-        assertThat(listing.entries()).extracting(AssetLibrary.Entry::name)
-                .containsExactly("Cottage Pack");
+    @Test
+    void types_lists_the_prefix_folders_then_the_folder_less_three() {
+        write("SLTexture/one.png", 10);
+        write("SLAnimation/clutch.anim", 10);
+        write("VPDImage/banner.png", 10);
+        write("OARS/region.oar", 10);
+        write("IARS/bakery.iar", 10);
+        write("_inbox/pack/x.dae", 10);
+        write("notes.txt", 10);
+
+        assertThat(library.types())
+                .extracting(AssetLibrary.TypeInfo::name)
+                .containsExactly("SLAnimation", "SLTexture", "VPDImage",
+                        "VPDText", "Scene", "Bundle");
+        assertThat(library.types())
+                .extracting(AssetLibrary.TypeInfo::hasFolder)
+                .containsExactly(true, true, true, false, false, false);
+        assertThat(library.types())
+                .extracting(AssetLibrary.TypeInfo::family)
+                .containsExactly("SL", "SL", "VPD", "VPD", "scene", "bundle");
+    }
+
+    @Test
+    void a_corpus_with_no_prefix_folders_lists_only_the_folder_less_three() {
+        write("OARS/region.oar", 10);
+        write("notes.txt", 10);
+
+        assertThat(library.types())
+                .extracting(AssetLibrary.TypeInfo::name)
+                .containsExactly("VPDText", "Scene", "Bundle");
     }
 
     @Test

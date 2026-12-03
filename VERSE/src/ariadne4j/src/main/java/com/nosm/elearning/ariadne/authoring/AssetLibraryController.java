@@ -39,7 +39,7 @@ public class AssetLibraryController {
     @GetMapping("/asset-image")
     public ResponseEntity<?> image(@RequestParam("type") String type,
                                    @RequestParam("name") String name) {
-        if (!AssetLibrary.TYPES.contains(type)) {
+        if (!AssetTypeRules.isFolderType(type)) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "unknown asset type", "type", type));
         }

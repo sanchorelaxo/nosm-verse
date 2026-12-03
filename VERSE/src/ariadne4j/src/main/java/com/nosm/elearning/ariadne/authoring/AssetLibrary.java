@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -30,12 +29,6 @@ import java.util.stream.Stream;
  */
 @Component
 public class AssetLibrary {
-
-    /** Folders the library is allowed to read. Anything else is rejected. */
-    public static final Set<String> TYPES = Set.of(
-            "SLAnimation", "SLSound", "SLObject", "SLTexture", "SLNotecard",
-            "SLPackage", "SLClothing", "SLBodypart", "SLHud", "SLLandmark",
-            "VPDImage", "VPDMedia", "_inbox");
 
     public static final String COLLECTIONS = "collections";
     public static final String FILES = "files";
@@ -55,6 +48,13 @@ public class AssetLibrary {
 
     public record Listing(String type, String kind, List<Entry> entries) {}
 
+    /**
+     * One asset type the editor may offer. {@code hasFolder} is false for the
+     * folder-less runtime types (VPDText, Scene, Bundle), which the page sends
+     * without a library lookup.
+     */
+    public record TypeInfo(String name, boolean hasFolder, String family) {}
+
 
     private final SettingsStore settings;
     private final String fallback;
@@ -73,11 +73,35 @@ public class AssetLibrary {
     }
 
     /**
+     * The types the editor may offer, in the order it lists them: the corpus
+     * folders whose name carries the SL/VPD prefix, sorted, then the
+     * folder-less runtime types (VPDText, Scene, Bundle). Resolved per call,
+     * because the folder lives in settings and a new corpus folder must take
+     * effect without a restart.
+     */
+    public List<TypeInfo> types() {
+        List<TypeInfo> out = new ArrayList<>();
+        Path root = Path.of(root());
+        if (Files.isDirectory(root)) {
+            readEntries(root).stream()
+                    .filter(Files::isDirectory)
+                    .map(p -> p.getFileName().toString())
+                    .filter(AssetTypeRules::isFolderType)
+                    .sorted(String.CASE_INSENSITIVE_ORDER)
+                    .forEach(name -> out.add(new TypeInfo(name, true, AssetTypeRules.familyOf(name))));
+        }
+        for (String name : AssetTypeRules.FOLDERLESS) {
+            out.add(new TypeInfo(name, false, AssetTypeRules.familyOf(name)));
+        }
+        return out;
+    }
+
+    /**
      * Listings are resolved per call because the folder lives in settings and a
      * write must take effect without a restart.
      */
     public Optional<Listing> list(String type) {
-        if (type == null || !TYPES.contains(type)) {
+        if (!AssetTypeRules.isFolderType(type)) {
             return Optional.empty();
         }
         Path folder = Path.of(root()).resolve(type);
@@ -114,7 +138,7 @@ public class AssetLibrary {
 
     /** The preview image for one entry, or empty when the corpus has none. */
     public Optional<Path> image(String type, String name) {
-        if (type == null || !TYPES.contains(type) || !isPlainName(name)) {
+        if (!AssetTypeRules.isFolderType(type) || !isPlainName(name)) {
             return Optional.empty();
         }
         Path folder = Path.of(root()).resolve(type);
