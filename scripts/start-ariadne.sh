@@ -29,10 +29,22 @@ else
 fi
 
 # Start Ariadne4j
+# ARIADNE_STORE=mongo is required: without it the app boots the in-memory store
+# and every authored map looks missing. The console user and pass come from
+# [Network] in OpenSim.ini; without them scene loads fail with HTTP 401.
 echo ""
 echo "Starting Ariadne4j..."
 cd "$ARIADNE_DIR"
-nohup java -jar target/ariadne4j-2.0.0.jar > logs/ariadne-console.log 2>&1 &
+OPENSIM_INI="$OPENSIM_DIR/OpenSim.ini"
+CONSOLE_USER=$(sed -n 's/^[[:space:]]*ConsoleUser[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$OPENSIM_INI" | head -1)
+CONSOLE_PASS=$(sed -n 's/^[[:space:]]*ConsolePass[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$OPENSIM_INI" | head -1)
+if [ -z "$CONSOLE_USER" ] || [ -z "$CONSOLE_PASS" ]; then
+    echo "  Warning: ConsoleUser/ConsolePass not found in $OPENSIM_INI; scene loads will 401"
+fi
+ARIADNE_STORE=mongo nohup java \
+    -Dopensim.console.user="$CONSOLE_USER" \
+    -Dopensim.console.pass="$CONSOLE_PASS" \
+    -jar target/ariadne4j-2.0.0.jar > logs/ariadne-console.log 2>&1 &
 ARIADNE_PID=$!
 echo "  Ariadne4j started (PID: $ARIADNE_PID)"
 sleep 3
