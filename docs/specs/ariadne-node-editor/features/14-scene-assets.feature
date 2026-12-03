@@ -5,7 +5,7 @@ Feature: Scene assets and the OAR size cap
   the eighth asset type: its value is an OAR file name and, like a VPD asset,
   it needs no in world target, because the scene loads on the region, not on an
   object. Operators keep their region snapshots in one folder named by the
-  ARIADNE_OAR_DIR environment variable (here /home/rjodouin/Downloads/OARS), and
+  ARIADNE_OAR_DIR environment variable (here /home/rjodouin/Downloads/OPENSIM_ASSETS/OARS), and
   the size of any scene is capped by the oarMaxMb instance setting, default 80.
   Each archive has a matching preview image in the images/ subfolder, shown in
   the editor's scene picker.

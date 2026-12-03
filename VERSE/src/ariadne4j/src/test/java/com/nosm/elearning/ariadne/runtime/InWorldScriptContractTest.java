@@ -353,4 +353,40 @@ class InWorldScriptContractTest {
         assertThat(booth).as("the booth shares the controller's pivote channel")
             .contains("687686");
     }
+
+    @Test
+    void the_bracelet_gives_a_notecard_like_every_other_inventory_asset() {
+        // SLNotecard is documented in README's asset-type table but was never
+        // dispatched, so a notecard asset reached the bracelet and did nothing.
+        String source = code(script("bracelet.lsl"));
+        String assign = handler(source, "assignSL(string type, string name, string val) {");
+
+        assertThat(assign).as("the notecard type is dispatched").contains("type == \"SLNotecard\"");
+        assertThat(assign).as("a notecard is given through the shared giver")
+            .contains("giveItem(name, \"notecard\")");
+    }
+
+    @Test
+    void the_bracelet_reports_an_asset_missing_from_its_content_tab() {
+        // llGiveInventory fails silently when the item is not in the prim, which
+        // looks identical to a broken delivery. The giver must check first and
+        // tell the owner which item is missing.
+        String source = code(script("bracelet.lsl"));
+        String giver = handler(source, "integer giveItem(string item, string what) {");
+
+        assertThat(giver).as("the item is checked before giving").contains("llGetInventoryType(");
+        assertThat(giver).as("a missing item is reported to the owner").contains("llInstantMessage(");
+        assertThat(giver).as("the giver tells the caller whether it worked").contains("return FALSE");
+    }
+
+    @Test
+    void the_bracelet_fires_a_particle_burst_instead_of_a_placeholder() {
+        String source = code(script("bracelet.lsl"));
+        String assign = handler(source, "assignSL(string type, string name, string val) {");
+
+        assertThat(assign).as("the particle type is still dispatched")
+            .contains("type == \"SLParticleSystem\"");
+        assertThat(assign).as("the particle type actually emits")
+            .contains("llParticleSystem(");
+    }
 }

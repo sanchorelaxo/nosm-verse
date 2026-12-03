@@ -13,6 +13,20 @@ integer G_STATE_CH = -687687;  // dedicated controller <-> bracelet handshake
 string gState = "";            // current session: A1|<ssid>|<node>|<user>
 // Reserved for future session metadata: a notecard named "state" in this object's inventory.
 
+// Give one item from this object's Content tab. llGiveInventory fails silently
+// when the item is absent, which looks exactly like a broken delivery, so name
+// the missing item to the owner instead of doing nothing.
+integer giveItem(string item, string what) {
+    if (llGetInventoryType(item) == INVENTORY_NONE) {
+        llSay(0, "[BRACELET DEBUG] missing " + what + " in bracelet contents: " + item);
+        llInstantMessage(llGetOwner(), "The bracelet has no " + what + " named '"
+            + item + "' in its Content tab. Ask the operator to add it.");
+        return FALSE;
+    }
+    llGiveInventory(llGetOwner(), item);
+    return TRUE;
+}
+
 assignSL(string type, string name, string val) {
     list valOpts = llParseString2List(val, ["|"], []);
     key owner = llGetOwner();
@@ -36,9 +50,10 @@ assignSL(string type, string name, string val) {
     }
 
     if (type == "SLBodypart") {
-        llGiveInventory(owner, name);
-        llInstantMessage(owner, name + " has been added to your inventory. "
-            + "Drag it to appropriate area on your avatar to wear it.");
+        if (giveItem(name, "body part")) {
+            llInstantMessage(owner, name + " has been added to your inventory. "
+                + "Drag it to appropriate area on your avatar to wear it.");
+        }
         jump out;
     }
 
@@ -52,23 +67,26 @@ assignSL(string type, string name, string val) {
     }
 
     if (type == "SLObject") {
-        llGiveInventory(owner, name);
-        llInstantMessage(owner, name + " has been added to your inventory. "
-            + "Drag it to the ground to rez it");
+        if (giveItem(name, "object")) {
+            llInstantMessage(owner, name + " has been added to your inventory. "
+                + "Drag it to the ground to rez it");
+        }
         jump out;
     }
 
     if (type == "SLHud") {
-        llGiveInventory(owner, "hud " + name);
-        llInstantMessage(owner, "The " + name + " HUD has been added to your inventory. "
-            + "Please attach it to the " + val + " of your display.");
+        if (giveItem("hud " + name, "HUD")) {
+            llInstantMessage(owner, "The " + name + " HUD has been added to your inventory. "
+                + "Please attach it to the " + val + " of your display.");
+        }
         jump out;
     }
 
     if (type == "SLPackage") {
-        llGiveInventory(owner, "crate " + name);
-        llInstantMessage(owner, "The " + name + " crate has been added to your inventory. "
-            + "Drag it to the ground to rez it, and right-click to open it.");
+        if (giveItem("crate " + name, "crate")) {
+            llInstantMessage(owner, "The " + name + " crate has been added to your inventory. "
+                + "Drag it to the ground to rez it, and right-click to open it.");
+        }
         jump out;
     }
 
@@ -85,25 +103,58 @@ assignSL(string type, string name, string val) {
     }
 
     if (type == "SLParticleSystem") {
-        // Particle system handling - placeholder
+        // A bounded burst on the attachment. val may carry a texture UUID.
+        key tex = (key)val;
+        list rules = [
+            PSYS_PART_FLAGS, PSYS_PART_INTERP_COLOR_MASK
+                | PSYS_PART_INTERP_SCALE_MASK | PSYS_PART_EMISSIVE_MASK,
+            PSYS_SRC_PATTERN, PSYS_SRC_PATTERN_EXPLODE,
+            PSYS_PART_START_COLOR, <1.0, 1.0, 1.0>,
+            PSYS_PART_END_COLOR, <1.0, 1.0, 1.0>,
+            PSYS_PART_START_ALPHA, 1.0,
+            PSYS_PART_END_ALPHA, 0.0,
+            PSYS_PART_START_SCALE, <0.15, 0.15, 0.0>,
+            PSYS_PART_END_SCALE, <0.03, 0.03, 0.0>,
+            PSYS_PART_MAX_AGE, 1.5,
+            PSYS_SRC_MAX_AGE, 2.0,
+            PSYS_SRC_BURST_RATE, 0.05,
+            PSYS_SRC_BURST_PART_COUNT, 1,
+            PSYS_SRC_BURST_RADIUS, 1.0,
+            PSYS_SRC_BURST_SPEED_MIN, 0.5,
+            PSYS_SRC_BURST_SPEED_MAX, 1.5
+        ];
+        if (tex != NULL_KEY) {
+            rules += [PSYS_SRC_TEXTURE, tex];
+        }
+        llParticleSystem(rules);
         jump out;
     }
 
     if (type == "SLLandmark") {
-        llGiveInventory(owner, name);
-        llInstantMessage(owner, "The " + name + " landmark has been added to your inventory.");
+        if (giveItem(name, "landmark")) {
+            llInstantMessage(owner, "The " + name + " landmark has been added to your inventory.");
+        }
         jump out;
     }
 
     if (type == "SLTexture") {
-        llGiveInventory(owner, name);
-        llInstantMessage(owner, "The " + name + " texture has been added to your inventory.");
+        if (giveItem(name, "texture")) {
+            llInstantMessage(owner, "The " + name + " texture has been added to your inventory.");
+        }
         jump out;
     }
 
     if (type == "SLClothing") {
-        llGiveInventory(owner, name);
-        llInstantMessage(owner, "The " + name + " apparel item has been added to your inventory.");
+        if (giveItem(name, "clothing item")) {
+            llInstantMessage(owner, "The " + name + " apparel item has been added to your inventory.");
+        }
+        jump out;
+    }
+
+    if (type == "SLNotecard") {
+        if (giveItem(name, "notecard")) {
+            llInstantMessage(owner, "The " + name + " notecard has been added to your inventory.");
+        }
         jump out;
     }
 

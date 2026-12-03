@@ -316,7 +316,7 @@ D7. The 67 character media page budget stands. Long narrative is not a
 D8. Scene is the eighth asset type, region scoped. Its value is an OAR file
    name (`*.oar` or `*.tgz`) with no in world target, because the scene loads
    on the region, not on an object. Operators keep snapshots in one folder
-   named by `ARIADNE_OAR_DIR` (default `/home/rjodouin/Downloads/OARS`), and
+   named by `ARIADNE_OAR_DIR` (default `/home/rjodouin/Downloads/OPENSIM_ASSETS/OARS`), and
    every scene is capped by the `oarMaxMb` instance setting (default 80,
    bounds 1..10240). Each archive carries a preview image in the folder's
    `images/` subdir. In-world OAR load/save is deferred to a separate slice;

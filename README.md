@@ -255,9 +255,14 @@ Worn by the avatar (attach to left hand). Listens on channel 603 for asset
 commands from the controller. Handles:
 - SLAnimation: plays/stops animations via osAvatarPlayAnimation (OSSL)
 - SLSound: plays sound by UUID via llTriggerSound
-- SLObject/SLClothing/SLBodypart/SLHud/SLPackage/SLLandmark/SLTexture:
+- SLObject/SLClothing/SLBodypart/SLHud/SLPackage/SLLandmark/SLTexture/SLNotecard:
   gives inventory items to the avatar via llGiveInventory
 - SLAction: moves the avatar to a target position
+- SLParticleSystem: fires a short particle burst from the attachment
+
+Inventory items are checked with llGetInventoryType before they are given, so
+a missing Content-tab item produces an IM naming it instead of a silent no-op.
+HUD and crate items keep their `hud <name>` and `crate <name>` prefixes.
 
 Requires OSSL functions osAvatarPlayAnimation and osAvatarStopAnimation
 to be enabled in osslDefaultEnable.ini.
@@ -305,12 +310,20 @@ for standard operation but useful for builder workflows.
 | server.servlet.context-path | /ariadne | URL context path |
 | ariadne.store | mongo | Store backend: mongo (real data) or inmemory (tests only) |
 | ariadne.mongo.uri | mongodb://127.0.0.1:27017/ariadne | MongoDB connection string |
-| ariadne.oar.dir | ~/Downloads/OARS | Directory for scene OAR archives (*.oar / *.tgz) |
+| ariadne.oar.dir | ~/Downloads/OPENSIM_ASSETS/OARS | Directory for scene OAR archives (*.oar / *.tgz) |
 | ariadne.session.ttl-hours | 1 | Session expiration (hours) |
 | ariadne.session.max-concurrent | 1000 | Max concurrent sessions |
 | opensim.console.url | http://127.0.0.1:9000 | OpenSimulator REST console base URL |
 | opensim.console.user / .pass | (blank) | Console credentials; never committed (see below) |
 | spring.web.resources.static-locations | file:.../VERSE/src/ariadne/server/ | Static web assets |
+
+`ariadne.oar.dir` points at the `OARS` folder inside the local corpus at
+`~/Downloads/OPENSIM_ASSETS/`. The corpus is organised by Ariadne asset type
+(`SLAnimation/`, `SLSound/`, `SLObject/`, `SLTexture/`, `SLNotecard/`,
+`SLPackage/`, `SLClothing/`, `SLBodypart/`, `SLHud/`, `SLLandmark/`,
+`VPDImage/`, `VPDMedia/`, `_inbox/`) so bracelet content has one obvious home
+per type. `README.md` in that folder documents the naming rules, and
+`DLC_DUPLICATES.txt` lists the Outworldz DLC archives already present.
 
 The OpenSimulator REST console is authenticated against the ConsoleUser /
 ConsolePass under [Network] in OpenSim.ini. Ariadne4j reads

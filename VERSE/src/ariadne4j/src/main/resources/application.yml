@@ -43,4 +43,4 @@ ariadne:
   catalog:
     file: ${ARIADNE_CATALOG_FILE:data/catalog.json}
   oar:
-    dir: ${ARIADNE_OAR_DIR:/home/rjodouin/Downloads/OARS}
+    dir: ${ARIADNE_OAR_DIR:/home/rjodouin/Downloads/OPENSIM_ASSETS/OARS}

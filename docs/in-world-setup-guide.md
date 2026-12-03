@@ -130,11 +130,13 @@ assets from the controller.
    - Paste contents of `bracelet.lsl`
    - Save
 
-3. Add any inventory items the bracelet might give:
-   - If your cases include SLObject, SLClothing, SLBodypart, or SLHud assets,
-     drag those items from your inventory into the bracelet prim's Content tab
-   - The bracelet gives these to the avatar when the controller sends the
-     corresponding asset type
+3. Add any items the bracelet will deliver:
+   - `SLObject`, `SLNotecard`, `SLTexture`, `SLClothing`, `SLBodypart` and
+     `SLLandmark` items keep their own name
+   - `SLHud` items are named `hud <name>`
+   - `SLPackage` crates are named `crate <name>`
+   - Drag them into the bracelet prim's Content tab
+   - Missing items produce an IM that names the item
 
 4. Set the bracelet as attachable:
    - Right-click the prim > Edit > General tab
