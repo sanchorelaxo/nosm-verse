@@ -47,6 +47,20 @@ class AssetLibraryControllerTest {
     }
 
     @Test
+    void the_type_endpoint_lists_the_corpus_types_in_order() throws Exception {
+        mvc.perform(get("/api/authoring/asset-types"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.length()").value(5))
+           .andExpect(jsonPath("$[*].name", contains(
+                   "SLObject", "SLTexture", "VPDText", "Scene", "Bundle")))
+           .andExpect(jsonPath("$[0].hasFolder").value(true))
+           .andExpect(jsonPath("$[0].family").value("SL"))
+           .andExpect(jsonPath("$[2].hasFolder").value(false))
+           .andExpect(jsonPath("$[2].family").value("VPD"))
+           .andExpect(jsonPath("$[4].family").value("bundle"));
+    }
+
+    @Test
     void a_collection_type_reports_directory_names() throws Exception {
         mvc.perform(get("/api/authoring/asset-library").param("type", "SLTexture"))
            .andExpect(status().isOk())

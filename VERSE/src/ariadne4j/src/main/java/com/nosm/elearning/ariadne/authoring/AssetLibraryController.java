@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,6 +26,17 @@ public class AssetLibraryController {
 
     public AssetLibraryController(AssetLibrary library) {
         this.library = library;
+    }
+
+    /**
+     * The types the editor may offer, in the order it lists them: the corpus
+     * SL/VPD folders (sorted), then the folder-less VPDText, Scene and Bundle.
+     * The page's type selector and its 3D legend both read this, so they cannot
+     * disagree with the library the picker then fetches.
+     */
+    @GetMapping("/asset-types")
+    public List<AssetLibrary.TypeInfo> types() {
+        return library.types();
     }
 
     @GetMapping("/asset-library")
