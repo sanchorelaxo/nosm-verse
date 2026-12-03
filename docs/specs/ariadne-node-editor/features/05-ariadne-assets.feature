@@ -9,16 +9,15 @@ Feature: Ariadne asset assignment
   Background:
     Given I am signed in as "ada@nosm.ca"
     And a map "chest-pain-101" exists with nodes 1 and 2
-    And the assetTypes collection contains at least
+    And the corpus type folders are
       | type          | family |
       | SLAnimation   | SL     |
       | SLSound       | SL     |
       | SLObject      | SL     |
       | SLNotecard    | SL     |
-      | VPDText       | VPD    |
       | VPDImage      | VPD    |
       | VPDMedia      | VPD    |
-      | Scene         | Scene  |
+    And the folder-less types are "VPDText", "Scene" and "Bundle"
 
   Scenario: Attach the first asset
     When I attach an asset to node 1 with
@@ -38,6 +37,11 @@ Feature: Ariadne asset assignment
     When I attach an asset to node 1 with type "SLTeleport"
     Then the response status is 422
     And the error lists the valid asset types
+
+  Scenario: A type folder with nothing to pick is not offered
+    Given the corpus type folder "SLSound" holds no entries
+    When I ask for the asset types
+    Then the offered types are "SLAnimation", "SLNotecard", "SLObject", "VPDImage", "VPDMedia", "VPDText", "Scene", "Bundle"
 
   Scenario: The value is required
     When I attach an asset to node 1 with type "SLAnimation" and an empty value

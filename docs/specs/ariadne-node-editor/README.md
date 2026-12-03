@@ -313,7 +313,7 @@ D7. The 67 character media page budget stands. Long narrative is not a
    is a generated text image shown by the in-world viewer, which is a new
    feature with its own contract, not a number on this page.
 
-D8. Scene is the eighth asset type, region scoped. Its value is an OAR file
+D8. Scene is a corpus asset type, region scoped. Its value is an OAR file
    name (`*.oar` or `*.tgz`) with no in world target, because the scene loads
    on the region, not on an object. Operators keep snapshots in one folder
    named by `ARIADNE_OAR_DIR` (default `/home/rjodouin/Downloads/OPENSIM_ASSETS/OARS`), and
