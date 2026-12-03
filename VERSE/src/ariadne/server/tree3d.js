@@ -251,6 +251,16 @@ function makeLabel(text, { fontSize = 44, color = '#eef2f7', bg = 'rgba(10,13,18
 
 const truncate = (s, n) => (s && s.length > n) ? s.slice(0, n - 1) + '…' : (s || '');
 
+// What a sphere reads. The author's name when there is one, else the file the
+// value points at, else the type: a Bundle or an unnamed Scene stores no name,
+// and a sphere labelled with the bare type tells the reader nothing.
+function assetLabel(asset) {
+    if (asset && asset.name) return asset.name;
+    const leaf = String((asset && asset.value) || '').split(/[\\/]/).pop();
+    const stem = leaf.replace(/\.[^.]+$/, '');
+    return stem || (asset && asset.type) || '';
+}
+
 function stripHtml(html) {
     if (!html) return '';
     const tmp = document.createElement('div');
@@ -353,7 +363,7 @@ function buildGraph(graph, positions, preview = false) {
             ring.position.copy(p);
             graphGroup.add(ring);
 
-            const alabel = makeLabel(truncate(asset.name || asset.type, 22), {
+            const alabel = makeLabel(truncate(assetLabel(asset), 22), {
                 fontSize: 32, color: hex(acolor), bg: 'rgba(10,13,18,0.7)', scale: 0.008
             });
             graphGroup.add(alabel);
@@ -668,7 +678,7 @@ window.ariadneTree3d = {
             y: rect.top + (-ndc.y * 0.5 + 0.5) * rect.height,
             label: obj.userData.kind === 'node' ? nodeLabel(obj.userData.node)
                 : obj.userData.kind === 'link' ? obj.userData.link.label
-                : obj.userData.asset.name
+                : assetLabel(obj.userData.asset)
         };
     }
 };

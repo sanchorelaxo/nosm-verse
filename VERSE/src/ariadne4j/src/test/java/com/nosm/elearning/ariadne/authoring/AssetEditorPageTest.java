@@ -99,6 +99,27 @@ class AssetEditorPageTest {
     }
 
     @Test
+    void the_type_selector_shows_the_plain_type_name() throws Exception {
+        mvc.perform(get("/asset-editor.html"))
+           .andExpect(status().isOk())
+           // A folder-less type is an ordinary choice to the author, so the
+           // page does not annotate it.
+           .andExpect(content().string(not(containsString("(no folder)"))));
+    }
+
+    @Test
+    void a_satellite_is_labelled_with_the_asset_name_not_its_type() throws Exception {
+        mvc.perform(get("/tree3d.js"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("function assetLabel")))
+           // A Bundle or an unnamed Scene carries no name, so the sphere falls
+           // back to the file the value points at, never to the bare type.
+           .andExpect(content().string(containsString("truncate(assetLabel(asset)")))
+           .andExpect(content().string(containsString("assetLabel(obj.userData.asset)")))
+           .andExpect(content().string(not(containsString("asset.name || asset.type"))));
+    }
+
+    @Test
     void the_vendored_quill_bundle_is_served_from_the_static_root() throws Exception {
         mvc.perform(get("/vendor/quill/quill.min.js"))
            .andExpect(status().isOk())

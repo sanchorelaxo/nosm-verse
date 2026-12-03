@@ -1135,7 +1135,7 @@
             for (const t of assetTypes) {
                 const opt = document.createElement('option');
                 opt.value = t.name;
-                opt.textContent = t.hasFolder ? t.name : t.name + ' (no folder)';
+                opt.textContent = t.name;
                 assetType.appendChild(opt);
             }
         }

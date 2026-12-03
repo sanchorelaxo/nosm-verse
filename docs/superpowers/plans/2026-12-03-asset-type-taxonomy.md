@@ -217,3 +217,20 @@ Folder-less types (VPDText, Scene, Bundle) are always offered.
   again (200) and the node lists zero assets.
 - `docs/screenshots/ariadne-editor.png` regenerated (the old one still carried
   the eight-row hand-kept legend).
+
+### Follow-up (2026-12-03, same day)
+
+- The picker annotates nothing: `opt.textContent = t.name`, so `VPDText`,
+  `Scene` and `Bundle` read as ordinary choices. `hasFolder` stays in the
+  endpoint payload but the page no longer consults it.
+- The orbiting sphere shows the asset, not its type. A Bundle and an unnamed
+  Scene store `name` empty, so the old `asset.name || asset.type` printed the
+  bare type. `assetLabel(asset)` in `tree3d.js` now reads name, else the file
+  stem of `value`, else the type, and both the sprite and the tooltip use it.
+- Tests: `the_type_selector_shows_the_plain_type_name` and
+  `a_satellite_is_labelled_with_the_asset_name_not_its_type` in
+  `AssetEditorPageTest` (RED 2 failures, GREEN 8/8); full suite 356 run, 0
+  failures.
+- Live: the served page carries no `(no folder)`; on `chest-pain-101`, where the
+  stored Scene has an empty name, `window.ariadneTree3d.projectFirst('asset').label`
+  is `OAR-BlankSim(1X1)`, not `Scene`.

@@ -18,9 +18,11 @@ visit-once flag; Save node commits it.
 
 The right pane is a 3D graph of the same map, shown here with the NCLEX post-op
 calf pain scenario: the yellow sphere is the START node, blue are MIDDLE, red
-are END, and the grey arrows are links. The legend bottom right covers the
-attachment kinds an asset can add to a node, including Scene (OAR) and Bundle
-(IAR) archives.
+are END, and the grey arrows are links. Each asset orbits its node as a small
+sphere, coloured by asset type and labelled with the asset name (or the file the
+value points at, for a Bundle or an unnamed Scene). The legend bottom right
+covers the attachment kinds an asset can add to a node, including Scene (OAR)
+and Bundle (IAR) archives.
 
 ## Architecture
 
@@ -390,10 +392,11 @@ IAR). `README.md` in the corpus folder documents the naming rules, and
 `GET /api/authoring/asset-types` returns that list (`name`, `hasFolder`,
 `family`) in the order the editor shows it. A prefix folder with nothing to pick
 (empty, or carrying only its `images/` previews) is left out, so a type is
-offered exactly when opening it shows something to choose. The asset-type
-selector and the 3D legend both read this list, so a corpus folder added tomorrow
-appears in both with no code change, and the map stores accept every type it
-yields.
+offered exactly when opening it shows something to choose, and the picker names
+each type plainly: `VPDText`, `Scene` and `Bundle` are ordinary choices, not
+annotated ones. The asset-type selector and the 3D legend both read this list, so
+a corpus folder added tomorrow appears in both with no code change, and the map
+stores accept every type it yields.
 
 Every type folder has an `images/` subfolder holding one preview per entry,
 named after the entry's stem: `SLObject/67P.dae` pairs with
