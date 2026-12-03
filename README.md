@@ -6,6 +6,22 @@ project modernizes the stack: Spring Boot 3 + Java 21 replaces the legacy
 servlet/JSP backend, MongoDB replaces MySQL + Redis, and OpenSimulator
 replaces the Second Life grid.
 
+## The Authoring Editor
+
+![Ariadne Asset Editor](docs/screenshots/ariadne-editor.png)
+
+The Asset Editor is where maps are built. The left panel picks the map and the
+node and shows four tabs: Nodes for the node list, Links for the outgoing
+options, Assets for what the node hands out, and Settings for the map. A node
+carries a title, rich text, a type (START, MIDDLE, END) and an optional
+visit-once flag; Save node commits it.
+
+The right pane is a 3D graph of the same map, shown here with the NCLEX post-op
+calf pain scenario: the yellow sphere is the START node, blue are MIDDLE, red
+are END, and the grey arrows are links. The legend bottom right covers the
+attachment kinds an asset can add to a node, including Scene (OAR) and Bundle
+(IAR) archives.
+
 ## Architecture
 
 ```mermaid
@@ -73,6 +89,8 @@ nosm-verse/
   plan.md                          # Full project plan (Phases 0-7)
   docs/
     in-world-setup-guide.md        # How to create OpenSim objects for LSL scripts
+    screenshots/
+      ariadne-editor.png           # Asset Editor with the NCLEX test map loaded
   scripts/
     start-ariadne.sh               # Start MongoDB, Ariadne4j, OpenSim
     stop-ariadne.sh                # Stop Ariadne4j and OpenSim
@@ -468,8 +486,14 @@ Returns XML:
 
 ## Asset Types
 
-26 asset types are defined in the database, carried over from the original
-SQL dump. Each type maps to a specific LSL handling behavior:
+The authoring editor also attaches two archive asset types that the runtime
+hands to the scene loader rather than to an LSL script: `Scene` (an OAR
+archive from `ariadne.oar.dir`) and `Bundle` (an IAR archive from
+`ariadne.iars.dir`). Both are validated on write and capped by `oarMaxMb` and
+`iarMaxMb`.
+
+26 legacy asset types are defined in the database, carried over from the
+original SQL dump. Each type maps to a specific LSL handling behavior:
 
 | Type | Handled By | Behavior |
 |------|-----------|----------|
