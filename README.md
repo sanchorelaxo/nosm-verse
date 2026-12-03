@@ -235,8 +235,9 @@ mongorestore --gzip --db ariadne /backups/ariadne/<timestamp>/
 
 ## Test Maps
 
-Three disposable maps live in `scripts/load-test-maps.py`, which is the source of
-truth for their content: the NCLEX post-op calf pain scenario, the scene swap
+Four disposable maps live in `scripts/load-test-maps.py`, which is the source of
+truth for their content: the NCLEX post-op calf pain scenario, the patient
+anamnesis flow (exams, radiography, medication, status report), the scene swap
 test, and the chest pain 101 skeleton. Load them into a running server:
 
 ```
@@ -246,7 +247,7 @@ test, and the chest pain 101 skeleton. Load them into a running server:
 ./scripts/load-test-maps.py --clear --current scene-swap-test
 ```
 
-`--clear` deletes only the three slugs defined in the script (a `$in` filter on
+`--clear` deletes only the slugs defined in the script (a `$in` filter on
 `slug`) through `podman exec <container> mongosh`, then loads them fresh. The
 script is idempotent: a second run without `--clear` skips existing maps and
 already published revisions. `chest-pain-101` is marked draft because its node

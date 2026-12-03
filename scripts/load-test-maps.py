@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Load the three Ariadne test maps into a running authoring server.
+"""Load the Ariadne test maps into a running authoring server.
 
 The maps are defined in this file, so the script is the source of truth for
 reloading them after a store wipe or a fresh database.
@@ -135,6 +135,30 @@ MAPS = [
         "links": [("n1", "n2", "Begin"), ("n2", "n3", "Examine"),
                   ("n3", "n4", "Give oxygen"), ("n3", "n1", "Begin Again"),
                   ("n4", "n5", "Order ECG")],
+    },
+    {
+        "name": "Patient Anamnesis",
+        "summary": ("Interview the patient, read the clinical exam and radiography "
+                    "results, give the medication and report the status."),
+        "nodes": [
+            ("n1", "Patient Anamnesis",
+             "The patient is interviewed: history, complaints and current status are "
+             "recorded. Choose what to request first.", "START", 60, 40, []),
+            ("n2", "Results of the Clinical Exams",
+             "The clinical exam results are back: vitals and lab work are reviewed. "
+             "Choose the next step.", "MIDDLE", 60, 220, []),
+            ("n3", "Results of the Radiography",
+             "The radiography is back and the images are read. Choose the next step.",
+             "MIDDLE", 60, 380, []),
+            ("n4", "Report of the Patient Status after the Medication",
+             "The medication has been given and the patient is reassessed. This is the "
+             "end of the path.", "END", 420, 300, []),
+        ],
+        "links": [("n1", "n2", "Request clinical exams"),
+                  ("n1", "n3", "Request a radiography"),
+                  ("n2", "n3", "Request a radiography"),
+                  ("n2", "n4", "Administer a medication"),
+                  ("n3", "n4", "Administer a medication")],
     },
 ]
 
