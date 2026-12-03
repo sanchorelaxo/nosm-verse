@@ -141,11 +141,28 @@ class AssetAuthoringControllerTest {
     @Test void an_unknown_type_is_refused_listing_the_valid_types() throws Exception {
         givenMapWithNode("chest-pain-101");
         addAsset("chest-pain-101", 1,
-                "{\"type\":\"SLVideo\",\"name\":\"clip\",\"value\":\"x\",\"target\":\"obj-1\"}")
+                "{\"type\":\"Video\",\"name\":\"clip\",\"value\":\"x\",\"target\":\"obj-1\"}")
             .andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.error", containsString("unknown asset type SLVideo")))
+            .andExpect(jsonPath("$.error", containsString("unknown asset type Video")))
             .andExpect(jsonPath("$.error", containsString(
-                    "SLAnimation, SLSound, SLObject, SLNotecard, VPDText, VPDImage, VPDMedia, Scene, Bundle")));
+                    "the SL* and VPD* library folders, plus VPDText, Scene and Bundle")));
+    }
+
+    @Test void a_corpus_folder_type_is_accepted() throws Exception {
+        // SLTexture is a real corpus folder that the old hand-kept list refused.
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"SLTexture\",\"name\":\"wall\",\"value\":\"Stucco Pack\",\"target\":\"obj-1\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.type", is("SLTexture")));
+    }
+
+    @Test void a_folder_without_the_prefix_is_refused() throws Exception {
+        givenMapWithNode("chest-pain-101");
+        addAsset("chest-pain-101", 1,
+                "{\"type\":\"_inbox\",\"name\":\"pack\",\"value\":\"Cottage\",\"target\":\"obj-1\"}")
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.error", containsString("unknown asset type _inbox")));
     }
 
     @Test void a_bundle_needs_no_target_and_mirrors_a_scene() throws Exception {

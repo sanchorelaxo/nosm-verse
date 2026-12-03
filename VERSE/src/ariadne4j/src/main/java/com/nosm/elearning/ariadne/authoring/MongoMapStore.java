@@ -52,22 +52,9 @@ public class MongoMapStore implements MapStore {
 
     private static final String CURRENT_ID = "current";
 
-    /** The eighth asset type: a region snapshot whose value names an OAR file. */
-    private static final String SCENE_TYPE = "Scene";
-
-    /** The ninth asset type: an inventory archive whose value names an IAR file. */
-    private static final String BUNDLE_TYPE = "Bundle";
-
-    /** Every asset type an author may write, in the order the error lists them. */
-    private static final List<String> ASSET_TYPES = List.of("SLAnimation", "SLSound",
-            "SLObject", "SLNotecard", "VPDText", "VPDImage", "VPDMedia", SCENE_TYPE,
-            BUNDLE_TYPE);
-
-    /** The VPD kinds, which need no target; everything else is an SL kind. */
-    private static final Set<String> VPD_TYPES = Set.of("VPDText", "VPDImage", "VPDMedia");
-
-    /** The two VPD kinds that drive the shared screen and are mutually exclusive. */
-    private static final Set<String> SCREEN_TYPES = Set.of("VPDImage", "VPDMedia");
+    // The asset type rule (the SL*/VPD* corpus folders, plus the folder-less
+    // VPDText, Scene and Bundle) lives in AssetTypeRules, so the store accepts
+    // exactly what the editor offers and neither list can drift.
 
     private final MongoClient client;
     private final MongoCollection<Document> maps;
@@ -367,9 +354,9 @@ public class MongoMapStore implements MapStore {
                               String value, String target, boolean displace) {
         State s = require(slug);
         requireNode(s, nodeId);
-        if (type == null || !ASSET_TYPES.contains(type)) {
+        if (!AssetTypeRules.isAssetType(type)) {
             throw AuthoringException.unprocessable("unknown asset type " + type
-                    + "; valid types are " + String.join(", ", ASSET_TYPES));
+                    + "; valid types are " + AssetTypeRules.validTypes());
         }
         if (value == null || value.isEmpty()) {
             throw AuthoringException.unprocessable("the asset value is required");
@@ -381,14 +368,14 @@ public class MongoMapStore implements MapStore {
             throw AuthoringException.unprocessable("the asset name may not exceed 64 characters");
         }
         String storedTarget = target;
-        if (VPD_TYPES.contains(type) || SCENE_TYPE.equals(type) || BUNDLE_TYPE.equals(type)) {
+        if (!AssetTypeRules.needsTarget(type)) {
             // A VPD asset drives the page itself and needs no in-world object;
             // a scene loads on the region, so it needs none either.
             storedTarget = null;
         } else if (target == null || target.isEmpty()) {
             throw AuthoringException.unprocessable("an SL asset needs a target");
         }
-        if (SCREEN_TYPES.contains(type) && hasScreenMedia(s, nodeId)) {
+        if (AssetTypeRules.isScreenType(type) && hasScreenMedia(s, nodeId)) {
             throw AuthoringException.unprocessable("only one screen media asset is allowed");
         }
         if (nodeAssets(s, nodeId).size() >= 12) {
@@ -868,7 +855,7 @@ public class MongoMapStore implements MapStore {
 
     private boolean hasScreenMedia(State s, int nodeId) {
         for (NodeAsset a : s.assets.values()) {
-            if (a.nodeId() == nodeId && SCREEN_TYPES.contains(a.type())) {
+            if (a.nodeId() == nodeId && AssetTypeRules.isScreenType(a.type())) {
                 return true;
             }
         }
