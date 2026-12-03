@@ -14,10 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The static asset editor is served from {@code static-locations} and carries the
- * asset-type selector with Scene as the eighth option plus the scene-file picker
- * plumbing. A smoke test only: it checks the page is reachable and contains the
- * markers the conditional select depends on, not the browser behaviour.
+ * The static asset editor is served from {@code static-locations} and builds its
+ * asset-type selector from the corpus types endpoint rather than a hardcoded
+ * list, plus the scene-file picker plumbing. A smoke test only: it checks the
+ * page is reachable and contains the markers the conditional select depends on,
+ * not the browser behaviour.
  */
 @SpringBootTest(properties = {
     "ariadne.store=inmemory",
@@ -30,21 +31,18 @@ class AssetEditorPageTest {
     @Autowired MockMvc mvc;
 
     @Test
-    void serves_the_editor_with_scene_in_the_type_selector_and_picker_plumbing() throws Exception {
+    void the_type_selector_is_built_from_the_corpus_not_hardcoded() throws Exception {
         mvc.perform(get("/asset-editor.html"))
            .andExpect(status().isOk())
            .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
            .andExpect(content().string(containsString("id=\"assetType\"")))
            .andExpect(content().string(containsString("id=\"sceneValue\"")))
            .andExpect(content().string(containsString("/api/authoring/scene-files")))
-           .andExpect(content().string(containsString("option value=\"SLAnimation\"")))
-           .andExpect(content().string(containsString("option value=\"SLSound\"")))
-           .andExpect(content().string(containsString("option value=\"SLObject\"")))
-           .andExpect(content().string(containsString("option value=\"SLNotecard\"")))
-           .andExpect(content().string(containsString("option value=\"VPDText\"")))
-           .andExpect(content().string(containsString("option value=\"VPDImage\"")))
-           .andExpect(content().string(containsString("option value=\"VPDMedia\"")))
-           .andExpect(content().string(containsString("option value=\"Scene\"")))
+           // The options come from the corpus via the endpoint, so the page
+           // carries no fixed type list to drift away from the library.
+           .andExpect(content().string(containsString("/api/authoring/asset-types")))
+           .andExpect(content().string(containsString("function loadAssetTypes")))
+           .andExpect(content().string(not(containsString("option value=\"SLAnimation\""))))
            .andExpect(content().string(containsString("id=\"sceneDisplace\"")));
     }
 
@@ -87,6 +85,17 @@ class AssetEditorPageTest {
            .andExpect(content().string(containsString("quill.root.innerHTML")))
            // the build is offline hermetic: the page reaches no CDN at runtime
            .andExpect(content().string(not(containsString("cdn."))));
+    }
+
+    @Test
+    void the_3d_legend_derives_its_asset_colors_from_the_corpus() throws Exception {
+        mvc.perform(get("/tree3d.js"))
+           .andExpect(status().isOk())
+           // One list, one source: the legend reads the corpus types endpoint
+           // instead of carrying its own color map that drifts.
+           .andExpect(content().string(containsString("/api/authoring/asset-types")))
+           .andExpect(content().string(containsString("function assetColor")))
+           .andExpect(content().string(not(containsString("SLAnimation:"))));
     }
 
     @Test

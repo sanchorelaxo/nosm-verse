@@ -19,17 +19,13 @@ const NODE_COLORS = { START: 0xd4af37, MIDDLE: 0x4c6ef5, END: 0xff6b6b };
 const NODE_FALLBACK = 0xadb5bd;
 const LINK_COLOR = 0x9aa4b2;
 const HIDDEN_LINK_COLOR = 0x5c636e;
-const ASSET_COLORS = {
-    SLAnimation: 0xffa94d,
-    SLSound:     0x4dd0e6,
-    SLObject:    0xb197fc,
-    SLNotecard:  0xf783ac,
-    VPDText:     0xa9e34b,
-    VPDImage:    0xffd43b,
-    VPDMedia:    0x63e6be,
-    Scene:       0x74c0fc
-};
+// Asset colors are built from the corpus type list (/api/authoring/asset-types),
+// so a folder added to the library shows up in the legend without a code change.
+// Scene and Bundle keep pinned colors; every other type gets a deterministic hue
+// from its own name, so VPDImage is the same color on every machine and reload.
 const ASSET_FALLBACK = 0xffffff;
+const PINNED_COLORS = { Scene: 0x74c0fc, Bundle: 0xd0a06b };
+const assetColors = {};
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
 // Unpublished (draft) maps render their value labels in amber and carry an
@@ -103,6 +99,32 @@ async function fetchJson(url) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
     return res.json();
+}
+
+// A color from the type name alone: hash the name to a hue, then let THREE build
+// the RGB. Deterministic, so a reload never reshuffles the legend, and it needs
+// no palette to keep in step with the corpus.
+function hueColor(name) {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) {
+        h = (h * 31 + name.charCodeAt(i)) % 360;
+    }
+    return new THREE.Color().setHSL(h / 360, 0.62, 0.62).getHex();
+}
+
+function assetColor(type) {
+    if (PINNED_COLORS[type] !== undefined) return PINNED_COLORS[type];
+    return assetColors[type] !== undefined ? assetColors[type] : ASSET_FALLBACK;
+}
+
+async function loadAssetTypes() {
+    const types = await fetchJson(api('/asset-types'));
+    for (const t of types) {
+        assetColors[t.name] = assetColor(t.name) !== ASSET_FALLBACK
+            ? assetColor(t.name)
+            : hueColor(t.name);
+    }
+    buildLegend();
 }
 
 let mapsCache = null;
@@ -300,7 +322,7 @@ function buildGraph(graph, positions, preview = false) {
         const assets = g.assets || [];
         assets.forEach((asset, i) => {
             assetCount++;
-            const acolor = ASSET_COLORS[asset.type] ?? ASSET_FALLBACK;
+            const acolor = assetColor(asset.type);
             // Distinct radius AND distinct orbital plane per asset index, so
             // orbits on the same node never cross visually.
             const radiusO = 2.1 + i * 0.6;
@@ -444,12 +466,14 @@ function buildLegend() {
     html += legendRow(hex(HIDDEN_LINK_COLOR), 'Hidden link (dimmed)', 'dot faded');
     html += legendRow(PREVIEW_COLOR, 'Unpublished value (preview)');
     html += '<div class="lg-sep"></div>';
-    for (const [type, color] of Object.entries(ASSET_COLORS)) {
+    for (const [type, color] of Object.entries(assetColors)) {
         html += legendRow(hex(color), type + ' asset');
     }
     legendEl.innerHTML = html;
 }
 buildLegend();
+// Scene, then Bundle directly under it, then the rest as the corpus lists them.
+loadAssetTypes().catch(() => {});
 
 // ----------------------------------------------------------------- hover --
 
@@ -601,6 +625,7 @@ renderer.setAnimationLoop(() => {
 // Test/inspection API: real counts and a way to aim synthetic pointer events.
 window.ariadneTree3d = {
     get currentSlug() { return currentSlug; },
+    get assetColors() { return { ...assetColors }; },
     getStats() {
         return {
             slug: currentSlug,
