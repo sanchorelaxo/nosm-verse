@@ -55,6 +55,8 @@ class AssetEditorPageTest {
            .andExpect(content().string(containsString("id=\"libraryValue\"")))
            .andExpect(content().string(containsString("/api/authoring/asset-library")))
            .andExpect(content().string(containsString("view.kind === 'collections'")))
+           .andExpect(content().string(containsString("e.kind === 'collections'")))
+           .andExpect(content().string(containsString("unzipped packs and")))
            .andExpect(content().string(containsString("id=\"libraryPreview\"")))
            .andExpect(content().string(containsString("/api/authoring/asset-image")));
     }

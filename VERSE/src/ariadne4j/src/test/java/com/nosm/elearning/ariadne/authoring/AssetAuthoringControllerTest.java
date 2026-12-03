@@ -44,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "ariadne.store=inmemory",
     "ariadne.settings.file=target/test-settings.json",
-    "ariadne.oar.dir=target/test-oar"
+    "ariadne.oar.dir=target/test-oar",
+    "ariadne.iars.dir=target/test-iars"
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
@@ -63,7 +64,18 @@ class AssetAuthoringControllerTest {
         Files.copy(Path.of("src/test/resources/settings-test.json"), Path.of(settingsFile),
                    StandardCopyOption.REPLACE_EXISTING);
         seedSceneFolder();
+        seedBundleFolder();
     }
+
+    private void seedBundleFolder() throws IOException {
+        Path iars = Path.of("target/test-iars");
+        deleteTree(iars);
+        Files.createDirectories(iars);
+        sparse(iars.resolve("bakery.iar"), 1024L);
+        sparse(iars.resolve("maxed.iar"), 1024L * 1024 * 20);
+        sparse(iars.resolve("huge.iar"), 1024L * 1024 * 24);
+    }
+
 
     private void seedSceneFolder() throws IOException {
         Path oar = Path.of("target/test-oar");
@@ -133,7 +145,33 @@ class AssetAuthoringControllerTest {
             .andExpect(status().isUnprocessableEntity())
             .andExpect(jsonPath("$.error", containsString("unknown asset type SLVideo")))
             .andExpect(jsonPath("$.error", containsString(
-                    "SLAnimation, SLSound, SLObject, SLNotecard, VPDText, VPDImage, VPDMedia, Scene")));
+                    "SLAnimation, SLSound, SLObject, SLNotecard, VPDText, VPDImage, VPDMedia, Scene, Bundle")));
+    }
+
+    @Test void a_bundle_needs_no_target_and_mirrors_a_scene() throws Exception {
+        givenMapWithNode("bundle-map");
+        addAsset("bundle-map", 1,
+                "{\"type\":\"Bundle\",\"name\":\"bakery\",\"value\":\"bakery.iar\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.type", is("Bundle")))
+            .andExpect(jsonPath("$.target", nullValue()))
+            .andExpect(jsonPath("$.displace", is(false)));
+    }
+
+    @Test void a_bundle_must_name_an_archive_in_the_bundle_folder() throws Exception {
+        givenMapWithNode("bundle-map");
+        addAsset("bundle-map", 1,
+                "{\"type\":\"Bundle\",\"name\":\"ghost\",\"value\":\"nowhere.iar\"}")
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.error", containsString("not in the bundle folder")));
+    }
+
+    @Test void a_bundle_over_the_cap_is_refused() throws Exception {
+        givenMapWithNode("bundle-map");
+        addAsset("bundle-map", 1,
+                "{\"type\":\"Bundle\",\"name\":\"huge\",\"value\":\"huge.iar\"}")
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.error", containsString("exceeds the 20 MB cap")));
     }
 
     @Test void an_empty_value_is_refused() throws Exception {

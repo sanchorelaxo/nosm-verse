@@ -57,7 +57,7 @@ class AssetLibraryTest {
     }
 
     @Test
-    void collections_are_listed_by_directory_name_and_loose_files_are_hidden() {
+    void a_folder_with_packs_and_a_stray_file_lists_both_kinds() {
         write("SLTexture/Pixar Seamless/one.png", 100);
         write("SLTexture/Pixar Seamless/two.png", 200);
         write("SLTexture/Wood Pack/three.png", 50);
@@ -65,10 +65,10 @@ class AssetLibraryTest {
 
         AssetLibrary.Listing listing = library.list("SLTexture").orElseThrow();
 
-        assertThat(listing.kind()).isEqualTo("collections");
+        assertThat(listing.kind()).isEqualTo("mixed");
         assertThat(listing.entries())
                 .extracting(AssetLibrary.Entry::name)
-                .containsExactly("Pixar Seamless", "Wood Pack");
+                .containsExactly("Pixar Seamless", "Wood Pack", "loose-pack.zip");
     }
 
     @Test
@@ -112,6 +112,18 @@ class AssetLibraryTest {
         assertThat(library.list("NotAType")).isEmpty();
         assertThat(library.list("../etc")).isEmpty();
         assertThat(library.list(null)).isEmpty();
+    }
+
+    @Test
+    void the_unsorted_folder_is_readable_so_imported_packs_can_be_picked() {
+        write("_inbox/Cottage Pack/roof.dae", 10);
+        write("_inbox/Cottage Pack/wall.dae", 10);
+
+        AssetLibrary.Listing listing = library.list("_inbox").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("collections");
+        assertThat(listing.entries()).extracting(AssetLibrary.Entry::name)
+                .containsExactly("Cottage Pack");
     }
 
     @Test
@@ -171,6 +183,42 @@ class AssetLibraryTest {
         assertThat(library.image("SLObject", "../../etc/passwd")).isEmpty();
         assertThat(library.image("NotAType", "gate.dae")).isEmpty();
         assertThat(library.image("SLObject", "missing.dae")).isEmpty();
+    }
+
+    @Test
+    void a_type_folder_with_unpacked_packs_and_loose_files_lists_both() {
+        // Unzipping packs into SLObject leaves collections beside the loose
+        // meshes that were downloaded on their own. Neither may be hidden.
+        write("SLObject/Cottage/roof.dae", 100);
+        write("SLObject/Cottage/wall.dae", 100);
+        write("SLObject/gate.dae", 300);
+        write("SLObject/images/Cottage.jpg", 900);
+
+        AssetLibrary.Listing listing = library.list("SLObject").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("mixed");
+        assertThat(listing.entries())
+                .extracting(AssetLibrary.Entry::name)
+                .containsExactly("Cottage", "gate.dae");
+        assertThat(listing.entries())
+                .extracting(AssetLibrary.Entry::kind)
+                .containsExactly("collections", "files");
+        assertThat(library.find("SLObject", "Cottage").orElseThrow().files()).isEqualTo(2);
+        assertThat(library.find("SLObject", "Cottage").orElseThrow().preview())
+                .isEqualTo("Cottage.jpg");
+        assertThat(library.find("SLObject", "gate.dae").orElseThrow().size()).isEqualTo(300L);
+    }
+
+    @Test
+    void the_images_folder_alone_does_not_make_a_flat_type_mixed() {
+        write("SLObject/gate.dae", 100);
+        write("SLObject/images/gate.jpg", 900);
+
+        AssetLibrary.Listing listing = library.list("SLObject").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("files");
+        assertThat(listing.entries()).extracting(AssetLibrary.Entry::name)
+                .containsExactly("gate.dae");
     }
 
     private static SettingsStore storeWith(Map<String, String> values) {

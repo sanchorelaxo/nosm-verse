@@ -27,15 +27,19 @@ import java.util.List;
 public class AssetController {
 
     private static final String SCENE_TYPE = "Scene";
+    private static final String BUNDLE_TYPE = "Bundle";
     private static final long BYTES_PER_MB = 1_048_576L;
 
     private final MapStore store;
     private final SceneFiles sceneFiles;
+    private final BundleFiles bundleFiles;
     private final SettingsStore settings;
 
-    public AssetController(MapStore store, SceneFiles sceneFiles, SettingsStore settings) {
+    public AssetController(MapStore store, SceneFiles sceneFiles, BundleFiles bundleFiles,
+                           SettingsStore settings) {
         this.store = store;
         this.sceneFiles = sceneFiles;
+        this.bundleFiles = bundleFiles;
         this.settings = settings;
     }
 
@@ -49,6 +53,9 @@ public class AssetController {
                                             @RequestBody AssetCreate body) {
         if (SCENE_TYPE.equals(body.type())) {
             validateScene(body.value());
+        }
+        if (BUNDLE_TYPE.equals(body.type())) {
+            validateBundle(body.value());
         }
         NodeAsset created = store.addAsset(slug, id, body.type(), body.name(),
                 body.value(), body.target(), Boolean.TRUE.equals(body.displace()));
@@ -72,6 +79,24 @@ public class AssetController {
         if (match.sizeBytes() > maxMb * BYTES_PER_MB) {
             throw AuthoringException.unprocessable(
                     "scene " + value + " exceeds the " + maxMb + " MB cap");
+        }
+    }
+
+    /**
+     * A bundle value must name a real archive in the bundle folder and fit under
+     * {@code iarMaxMb}, the same write-time guard Scene gets: the store accepts
+     * any Bundle value, so this is what keeps a phantom or oversized IAR out.
+     */
+    private void validateBundle(String value) {
+        long maxMb = settings.load().intValue("iarMaxMb", 20);
+        BundleFiles.BundleFile match = bundleFiles.list().stream()
+                .filter(f -> f.name().equals(value))
+                .findFirst()
+                .orElseThrow(() -> AuthoringException.unprocessable(
+                        "bundle file " + value + " is not in the bundle folder"));
+        if (match.sizeBytes() > maxMb * BYTES_PER_MB) {
+            throw AuthoringException.unprocessable(
+                    "bundle " + value + " exceeds the " + maxMb + " MB cap");
         }
     }
 

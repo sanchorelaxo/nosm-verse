@@ -34,6 +34,8 @@ public final class SettingsDefaults {
         m.put("textImageSeconds", "6");
         m.put("mediaBaseUrl", "");
         m.put("oarMaxMb", "80");
+        // The Bundle (inventory archive) cap is the Scene cap's twin.
+        m.put("iarMaxMb", "20");
         // Blank means "use the server default" (ariadne.assets.dir). The store
         // seeds this key from that property at startup, so the page shows a real
         // path and an operator edit overrides it without a rebuild.

@@ -20,6 +20,7 @@ public final class SettingsRules {
     private static final String ABSOLUTE = "mediaBaseUrl must be an absolute http or https URL";
     private static final String NO_SLASH = "mediaBaseUrl must not end with a slash";
     private static final String OAR_CAP = "oarMaxMb must be between 1 and 10240";
+    private static final String IAR_CAP = "iarMaxMb must be between 1 and 10240";
 
     private SettingsRules() {
     }
@@ -38,6 +39,8 @@ public final class SettingsRules {
                 return mediaBaseUrl(value);
             case "oarMaxMb":
                 return bounded(value, 1, 10240, OAR_CAP);
+            case "iarMaxMb":
+                return bounded(value, 1, 10240, IAR_CAP);
             case "assetsDir":
                 return assetsDir(value);
             default:

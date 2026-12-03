@@ -47,20 +47,27 @@ class SettingsDefaultsTest {
     }
 
     @Test
-    void the_whitelist_is_nineteen_keys_in_a_stable_order() {
-        assertThat(SettingsDefaults.values()).hasSize(19);
+    void the_whitelist_is_twenty_keys_in_a_stable_order() {
+        assertThat(SettingsDefaults.values()).hasSize(20);
         assertThat(SettingsDefaults.values().keySet())
             .containsExactly("gShowNodeLabel", "gShowHUD", "gShowObjects", "gShowSession",
                              "gQuickOption", "gQuickStart", "gPIVOTEChannel", "gMediaCh",
                              "gMediaFace", "gMediaLink", "maxOptions", "sessionTtlMinutes",
                              "textImageMode", "textImageWidth", "textImageScale",
-                             "textImageSeconds", "mediaBaseUrl", "oarMaxMb", "assetsDir");
+                             "textImageSeconds", "mediaBaseUrl", "oarMaxMb", "iarMaxMb",
+                             "assetsDir");
     }
 
     @Test
     void the_scene_cap_defaults_to_eighty_megabytes() {
         InstanceSettings s = new InstanceSettings(SettingsDefaults.values());
         assertThat(s.intValue("oarMaxMb", 5)).isEqualTo(80);
+    }
+
+    @Test
+    void the_bundle_cap_defaults_to_twenty_megabytes() {
+        InstanceSettings s = new InstanceSettings(SettingsDefaults.values());
+        assertThat(s.intValue("iarMaxMb", 5)).isEqualTo(20);
     }
 
     @Test

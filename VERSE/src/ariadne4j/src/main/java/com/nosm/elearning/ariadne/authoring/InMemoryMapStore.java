@@ -27,9 +27,13 @@ public class InMemoryMapStore implements MapStore {
     /** The eighth asset type: a region snapshot whose value names an OAR file. */
     private static final String SCENE_TYPE = "Scene";
 
+    /** The ninth asset type: an inventory archive whose value names an IAR file. */
+    private static final String BUNDLE_TYPE = "Bundle";
+
     /** Every asset type an author may write, in the order the error lists them. */
     private static final List<String> ASSET_TYPES = List.of("SLAnimation", "SLSound",
-            "SLObject", "SLNotecard", "VPDText", "VPDImage", "VPDMedia", SCENE_TYPE);
+            "SLObject", "SLNotecard", "VPDText", "VPDImage", "VPDMedia", SCENE_TYPE,
+            BUNDLE_TYPE);
 
     /** The VPD kinds, which need no target; everything else is an SL kind. */
     private static final Set<String> VPD_TYPES = Set.of("VPDText", "VPDImage", "VPDMedia");
@@ -346,7 +350,7 @@ public class InMemoryMapStore implements MapStore {
             throw AuthoringException.unprocessable("the asset name may not exceed 64 characters");
         }
         String storedTarget = target;
-        if (VPD_TYPES.contains(type) || SCENE_TYPE.equals(type)) {
+        if (VPD_TYPES.contains(type) || SCENE_TYPE.equals(type) || BUNDLE_TYPE.equals(type)) {
             // A VPD asset drives the page itself and needs no in-world object;
             // a scene loads on the region, so it needs none either.
             storedTarget = null;

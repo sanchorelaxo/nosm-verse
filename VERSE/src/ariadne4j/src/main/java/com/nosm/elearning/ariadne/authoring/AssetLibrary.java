@@ -35,10 +35,12 @@ public class AssetLibrary {
     public static final Set<String> TYPES = Set.of(
             "SLAnimation", "SLSound", "SLObject", "SLTexture", "SLNotecard",
             "SLPackage", "SLClothing", "SLBodypart", "SLHud", "SLLandmark",
-            "VPDImage", "VPDMedia");
+            "VPDImage", "VPDMedia", "_inbox");
 
     public static final String COLLECTIONS = "collections";
     public static final String FILES = "files";
+    /** Unpacked pack directories and loose files living in the same type folder. */
+    public static final String MIXED = "mixed";
 
     /** Preview images live in this subfolder of every type folder. */
     public static final String IMAGES = "images";
@@ -89,25 +91,25 @@ public class AssetLibrary {
                 .sorted(Comparator.comparing(p -> p.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
                 .toList();
 
-        if (!dirs.isEmpty()) {
-            List<Entry> entries = new ArrayList<>();
-            for (Path d : dirs) {
-                long[] totals = sizeAndCount(d);
-                String name = d.getFileName().toString();
-                entries.add(new Entry(name, COLLECTIONS, totals[0], (int) totals[1], preview(folder, name)));
-            }
-            return Optional.of(new Listing(type, COLLECTIONS, entries));
+        List<Entry> entries = new ArrayList<>();
+        for (Path d : dirs) {
+            long[] totals = sizeAndCount(d);
+            String name = d.getFileName().toString();
+            entries.add(new Entry(name, COLLECTIONS, totals[0], (int) totals[1], preview(folder, name)));
         }
 
-        List<Entry> entries = readEntries(folder).stream()
+        List<Path> files = readEntries(folder).stream()
                 .filter(Files::isRegularFile)
-                .sorted(Comparator.comparing(p -> p.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
-                .map(f -> {
-                    String name = f.getFileName().toString();
-                    return new Entry(name, FILES, size(f), 0, preview(folder, name));
-                })
+                .sorted((a, b) -> a.getFileName().toString()
+                        .compareToIgnoreCase(b.getFileName().toString()))
                 .toList();
-        return Optional.of(new Listing(type, FILES, entries));
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            entries.add(new Entry(name, FILES, size(file), 0, preview(folder, name)));
+        }
+
+        String kind = dirs.isEmpty() ? FILES : (files.isEmpty() ? COLLECTIONS : MIXED);
+        return Optional.of(new Listing(type, kind, entries));
     }
 
     /** The preview image for one entry, or empty when the corpus has none. */

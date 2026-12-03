@@ -439,6 +439,7 @@
                             <option value="VPDImage">VPDImage</option>
                             <option value="VPDMedia">VPDMedia</option>
                             <option value="Scene">Scene</option>
+                            <option value="Bundle">Bundle</option>
                         </select>
                     </label>
                     <label>
@@ -473,6 +474,14 @@
                             <input type="checkbox" id="sceneDisplace"> Displace the previous scene (holodeck swap) on load
                         </label>
                         <p id="sceneNote" class="hint"></p>
+                    </div>
+                    <div id="bundleFields" class="hidden">
+                        <label>
+                            <span class="lbl">Inventory bundle</span>
+                            <select id="bundleValue"><option value="">Choose a bundle</option></select>
+                        </label>
+                        <img id="bundlePreview" alt="bundle preview" class="hidden">
+                        <p id="bundleNote" class="hint"></p>
                     </div>
                     <div style="margin-top:0.8rem;">
                         <button type="submit" class="primary">Add asset</button>
@@ -514,6 +523,8 @@
         const base = location.pathname.replace(/\/asset-editor\.html$/, '');
         let scenes = [];
         let maxMb = 80;
+        let bundles = [];
+        let bundleMaxMb = 20;
         let maps = [];
         let nodes = [];
         let currentNode = null;
@@ -524,6 +535,10 @@
         const assetType = document.getElementById('assetType');
         const sceneValue = document.getElementById('sceneValue');
         const sceneFields = document.getElementById('sceneFields');
+        const bundleValue = document.getElementById('bundleValue');
+        const bundleFields = document.getElementById('bundleFields');
+        const bundlePreview = document.getElementById('bundlePreview');
+        const bundleNote = document.getElementById('bundleNote');
         const libraryValue = document.getElementById('libraryValue');
         const libraryNote = document.getElementById('libraryNote');
         const libraryPreview = document.getElementById('libraryPreview');
@@ -1027,6 +1042,39 @@
             }
         }
 
+        // The Bundle lane is the Scene lane's twin: the server lists the IAR
+        // archives, this only renders names, sizes, previews and the cap note.
+        async function loadBundles() {
+            const res = await fetch(base + '/api/authoring/bundle-files');
+            const view = await res.json();
+            bundles = view.files;
+            bundleMaxMb = view.maxMb;
+            bundleValue.innerHTML = '<option value="">Choose a bundle</option>';
+            for (const f of view.files) {
+                const opt = document.createElement('option');
+                opt.value = f.name;
+                opt.textContent = f.name + ' (' + mb(f.sizeBytes) + ' MB)';
+                opt.disabled = !f.allowed;
+                bundleValue.appendChild(opt);
+            }
+        }
+
+        function refreshBundlePreview() {
+            const name = bundleValue.value;
+            const bundle = bundles.find(b => b.name === name);
+            if (bundle && bundle.preview) {
+                bundlePreview.src = base + '/bundle-images/' + bundle.preview;
+                bundlePreview.classList.remove('hidden');
+            } else {
+                bundlePreview.classList.add('hidden');
+            }
+            if (bundle && !bundle.allowed) {
+                bundleNote.textContent = 'This bundle exceeds the ' + bundleMaxMb + ' MB cap and cannot be attached.';
+            } else {
+                bundleNote.textContent = '';
+            }
+        }
+
         // The server decides what a type folder holds: unzipped collections
         // (show directory names) or loose files (show file names).
         async function loadLibrary(type) {
@@ -1046,8 +1094,8 @@
             }
             const view = await res.json();
             libraryEntries = view.entries;
-            const isCollection = view.kind === 'collections';
             for (const e of view.entries) {
+                const isCollection = e.kind === 'collections';
                 const opt = document.createElement('option');
                 opt.value = e.name;
                 opt.textContent = isCollection
@@ -1063,7 +1111,17 @@
                 libraryNote.textContent = 'The ' + view.type + ' folder is empty.';
             } else {
                 const withPreview = view.entries.filter(e => e.preview).length;
-                libraryNote.textContent = 'Showing ' + (isCollection ? 'collection directories' : 'files')
+                const dirs = view.entries.filter(e => e.kind === 'collections').length;
+                const loose = view.entries.length - dirs;
+                let shape;
+                if (view.kind === 'mixed') {
+                    shape = dirs + ' unzipped packs and ' + loose + ' loose files';
+                } else if (view.kind === 'collections') {
+                    shape = 'collection directories';
+                } else {
+                    shape = 'files';
+                }
+                libraryNote.textContent = 'Showing ' + shape
                     + ' from ' + view.type + ' (' + view.entries.length + ' entries, '
                     + withPreview + ' with a preview image).';
             }
@@ -1071,6 +1129,7 @@
 
         function onTypeChange() {
             const isScene = assetType.value === 'Scene';
+            const isBundle = assetType.value === 'Bundle';
             const isSl = assetType.value === 'SLAnimation'
                 || assetType.value === 'SLSound'
                 || assetType.value === 'SLObject'
@@ -1081,6 +1140,7 @@
             valueFields.classList.toggle('hidden', !(isSl || isVpd));
             targetFields.classList.toggle('hidden', !isSl);
             sceneFields.classList.toggle('hidden', !isScene);
+            bundleFields.classList.toggle('hidden', !isBundle);
             loadLibrary(isSl || isVpd ? assetType.value : '');
         }
 
@@ -1092,6 +1152,7 @@
         publishBtn.addEventListener('click', publish);
         assetType.addEventListener('change', onTypeChange);
         sceneValue.addEventListener('change', refreshScenePreview);
+        bundleValue.addEventListener('change', refreshBundlePreview);
         libraryValue.addEventListener('change', () => {
             const name = libraryValue.value;
             if (name) {
@@ -1119,6 +1180,9 @@
                 body.value = sceneValue.value;
                 if (!body.value) { alert('Pick a scene archive first.'); return; }
                 body.displace = document.getElementById('sceneDisplace').checked;
+            } else if (type === 'Bundle') {
+                body.value = bundleValue.value;
+                if (!body.value) { alert('Pick a bundle archive first.'); return; }
             } else {
                 body.value = document.getElementById('assetValue').value;
                 const isSl = type.startsWith('SL');
@@ -1141,7 +1205,7 @@
         });
 
         loadMaps();
-        loadScenes().then(onTypeChange);
+        Promise.all([loadScenes(), loadBundles()]).then(onTypeChange);
     </script>
     <script type="module" src="tree3d.js"></script>
 </body>
