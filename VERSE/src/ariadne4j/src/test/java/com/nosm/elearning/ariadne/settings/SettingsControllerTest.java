@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -129,5 +130,41 @@ class SettingsControllerTest {
 
         mvc.perform(get("/api/settings"))
            .andExpect(content().string(containsString("<setting name=\"oarMaxMb\" value=\"12\" />")));
+    }
+
+    @Test
+    void the_assets_dir_is_editable_and_a_missing_folder_is_refused() {
+        try {
+            org.springframework.test.web.servlet.MvcResult put = mvc.perform(
+                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .put("/api/settings/assetsDir")
+                            .param("value", "target/test-assets"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().string(containsString("assetsDir must be an absolute folder path")))
+                .andReturn();
+
+            assertThat(put.getResponse().getContentAsString()).isNotEmpty();
+
+            java.nio.file.Files.createDirectories(Path.of("target/ariadne-assets-probe"));
+            String probe = Path.of("target/ariadne-assets-probe").toAbsolutePath().toString();
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .put("/api/settings/assetsDir")
+                            .param("value", probe))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(
+                        "<setting name=\"assetsDir\" value=\"" + probe + "\" />")));
+
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .put("/api/settings/assetsDir")
+                            .param("value", "/tmp/ariadne-assets-missing"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().string(containsString("assetsDir folder not found")));
+
+            mvc.perform(get("/api/settings"))
+                .andExpect(content().string(containsString(
+                        "<setting name=\"assetsDir\" value=\"" + probe + "\" />")));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 }

@@ -19,15 +19,25 @@ import java.util.Map;
 public class JsonFileSettingsStore implements SettingsStore {
 
     private final Path path;
+    private final Map<String, String> defaults;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public JsonFileSettingsStore(Path path) {
+        this(path, Map.of());
+    }
+
+    /**
+     * @param runtimeDefaults values that outrank {@link SettingsDefaults}, used
+     *     for keys whose default is a property (the asset corpus folder).
+     */
+    public JsonFileSettingsStore(Path path, Map<String, String> runtimeDefaults) {
         this.path = path;
+        this.defaults = runtimeDefaults;
     }
 
     @Override
     public InstanceSettings load() {
-        Map<String, String> merged = new LinkedHashMap<>(SettingsDefaults.values());
+        Map<String, String> merged = baseline();
         if (!Files.exists(path)) {
             return new InstanceSettings(merged);
         }
@@ -46,9 +56,16 @@ public class JsonFileSettingsStore implements SettingsStore {
         return new InstanceSettings(merged);
     }
 
+    /** Declared defaults, with runtime defaults layered over them. */
+    private Map<String, String> baseline() {
+        Map<String, String> out = new LinkedHashMap<>(SettingsDefaults.values());
+        out.putAll(defaults);
+        return out;
+    }
+
     @Override
     public void save(InstanceSettings settings) {
-        Map<String, String> out = new LinkedHashMap<>(SettingsDefaults.values());
+        Map<String, String> out = baseline();
         for (String key : out.keySet()) {
             String value = settings.value(key);
             if (value != null) {

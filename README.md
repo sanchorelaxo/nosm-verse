@@ -311,6 +311,7 @@ for standard operation but useful for builder workflows.
 | ariadne.store | mongo | Store backend: mongo (real data) or inmemory (tests only) |
 | ariadne.mongo.uri | mongodb://127.0.0.1:27017/ariadne | MongoDB connection string |
 | ariadne.oar.dir | ~/Downloads/OPENSIM_ASSETS/OARS | Directory for scene OAR archives (*.oar / *.tgz) |
+| ariadne.assets.dir | ~/Downloads/OPENSIM_ASSETS | Asset library root: one subdirectory per asset type |
 | ariadne.session.ttl-hours | 1 | Session expiration (hours) |
 | ariadne.session.max-concurrent | 1000 | Max concurrent sessions |
 | opensim.console.url | http://127.0.0.1:9000 | OpenSimulator REST console base URL |
@@ -318,12 +319,28 @@ for standard operation but useful for builder workflows.
 | spring.web.resources.static-locations | file:.../VERSE/src/ariadne/server/ | Static web assets |
 
 `ariadne.oar.dir` points at the `OARS` folder inside the local corpus at
-`~/Downloads/OPENSIM_ASSETS/`. The corpus is organised by Ariadne asset type
+`~/Downloads/OPENSIM_ASSETS/`. `ariadne.assets.dir` is the corpus root itself;
+the asset editor's library picker lists one folder per Ariadne asset type from
+there. Both are only defaults: the live values are the `assetsDir` key on
+`/settings.html`, which is seeded from `ariadne.assets.dir` at startup and wins
+once an operator edits it (blank falls back to the property). A folder that does
+not exist is refused at save time, so a typo cannot leave the picker silently
+empty. The corpus is organised by Ariadne asset type
 (`SLAnimation/`, `SLSound/`, `SLObject/`, `SLTexture/`, `SLNotecard/`,
 `SLPackage/`, `SLClothing/`, `SLBodypart/`, `SLHud/`, `SLLandmark/`,
 `VPDImage/`, `VPDMedia/`, `_inbox/`) so bracelet content has one obvious home
 per type. `README.md` in that folder documents the naming rules, and
 `DLC_DUPLICATES.txt` lists the Outworldz DLC archives already present.
+
+Every type folder has an `images/` subfolder holding one preview per entry,
+named after the entry's stem: `SLObject/67P.dae` pairs with
+`SLObject/images/67P.jpg`. `GET /api/authoring/asset-library?type=<TYPE>`
+returns each entry's `preview` file name and
+`GET /api/authoring/asset-image?type=<TYPE>&name=<entry>` serves the bytes,
+404 when there is no preview and 400 for an unknown type. Neither path leaves
+the type folder. `IMAGES_MISSING.txt` lists the assets that have no preview
+upstream; dropping a correctly named image into `images/` fills it in with no
+restart.
 
 The OpenSimulator REST console is authenticated against the ConsoleUser /
 ConsolePass under [Network] in OpenSim.ini. Ariadne4j reads

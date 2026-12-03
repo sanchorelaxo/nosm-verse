@@ -2,6 +2,7 @@ package com.nosm.elearning.ariadne.settings;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,9 +38,32 @@ public final class SettingsRules {
                 return mediaBaseUrl(value);
             case "oarMaxMb":
                 return bounded(value, 1, 10240, OAR_CAP);
+            case "assetsDir":
+                return assetsDir(value);
             default:
                 return Optional.empty();
         }
+    }
+
+    /**
+     * The asset corpus folder: blank keeps the server default, otherwise it must
+     * be an absolute path with no {@code ..} segment, so a typo cannot walk the
+     * library out of the operator's chosen tree.
+     */
+    private static Optional<String> assetsDir(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = value.trim();
+        if (!Path.of(trimmed).isAbsolute()) {
+            return Optional.of("assetsDir must be an absolute folder path");
+        }
+        for (String segment : trimmed.split("/")) {
+            if (segment.equals("..")) {
+                return Optional.of("assetsDir must not contain ..");
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<String> member(String value, List<String> allowed, String error) {

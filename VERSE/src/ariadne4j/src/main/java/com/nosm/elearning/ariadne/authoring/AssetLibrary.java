@@ -1,0 +1,199 @@
+package com.nosm.elearning.ariadne.authoring;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import com.nosm.elearning.ariadne.settings.SettingsStore;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * Read-only view of the downloaded asset corpus, one folder per Ariadne asset
+ * type. The folder decides its own shape:
+ *
+ *   collections - the type folder holds subdirectories (an unzipped pack). The
+ *                 author picks the directory name, usually the collection name.
+ *   files       - the type folder holds loose files (SLObject meshes). The
+ *                 author picks the file name.
+ *
+ * The decision is made here, once, so the page never has to guess.
+ */
+@Component
+public class AssetLibrary {
+
+    /** Folders the library is allowed to read. Anything else is rejected. */
+    public static final Set<String> TYPES = Set.of(
+            "SLAnimation", "SLSound", "SLObject", "SLTexture", "SLNotecard",
+            "SLPackage", "SLClothing", "SLBodypart", "SLHud", "SLLandmark",
+            "VPDImage", "VPDMedia");
+
+    public static final String COLLECTIONS = "collections";
+    public static final String FILES = "files";
+
+    /** Preview images live in this subfolder of every type folder. */
+    public static final String IMAGES = "images";
+
+    private static final List<String> IMAGE_EXT = List.of(".jpg", ".jpeg", ".png");
+
+    /**
+     * One pickable entry. {@code preview} is the image file name inside
+     * {@code <type>/images/}, or null when the corpus has no picture for it.
+     */
+    public record Entry(String name, String kind, long size, int files, String preview) {}
+
+    public record Listing(String type, String kind, List<Entry> entries) {}
+
+
+    private final SettingsStore settings;
+    private final String fallback;
+
+    public AssetLibrary(SettingsStore settings,
+                        @Value("${ariadne.assets.dir:}") String assetsDir) {
+        this.settings = settings;
+        this.fallback = assetsDir == null ? "" : assetsDir.trim();
+    }
+
+    /** The directory an operator picked in settings, else the configured default. */
+    public String root() {
+        String configured = settings.load().value("assetsDir");
+        String dir = (configured == null || configured.isBlank()) ? fallback : configured.trim();
+        return dir.isBlank() ? "." : dir;
+    }
+
+    /**
+     * Listings are resolved per call because the folder lives in settings and a
+     * write must take effect without a restart.
+     */
+    public Optional<Listing> list(String type) {
+        if (type == null || !TYPES.contains(type)) {
+            return Optional.empty();
+        }
+        Path folder = Path.of(root()).resolve(type);
+        if (!Files.isDirectory(folder)) {
+            return Optional.of(new Listing(type, FILES, List.of()));
+        }
+
+        List<Path> dirs = readEntries(folder).stream()
+                .filter(Files::isDirectory)
+                .filter(p -> !IMAGES.equals(p.getFileName().toString()))
+                .sorted(Comparator.comparing(p -> p.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
+                .toList();
+
+        if (!dirs.isEmpty()) {
+            List<Entry> entries = new ArrayList<>();
+            for (Path d : dirs) {
+                long[] totals = sizeAndCount(d);
+                String name = d.getFileName().toString();
+                entries.add(new Entry(name, COLLECTIONS, totals[0], (int) totals[1], preview(folder, name)));
+            }
+            return Optional.of(new Listing(type, COLLECTIONS, entries));
+        }
+
+        List<Entry> entries = readEntries(folder).stream()
+                .filter(Files::isRegularFile)
+                .sorted(Comparator.comparing(p -> p.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
+                .map(f -> {
+                    String name = f.getFileName().toString();
+                    return new Entry(name, FILES, size(f), 0, preview(folder, name));
+                })
+                .toList();
+        return Optional.of(new Listing(type, FILES, entries));
+    }
+
+    /** The preview image for one entry, or empty when the corpus has none. */
+    public Optional<Path> image(String type, String name) {
+        if (type == null || !TYPES.contains(type) || !isPlainName(name)) {
+            return Optional.empty();
+        }
+        Path folder = Path.of(root()).resolve(type);
+        String preview = preview(folder, name);
+        return preview == null ? Optional.empty() : Optional.of(folder.resolve(IMAGES).resolve(preview));
+    }
+
+    /** Preview file name for an entry: matching stem, first image extension wins. */
+    private static String preview(Path typeFolder, String entryName) {
+        String stem = entryName;
+        int dot = entryName.lastIndexOf('.');
+        if (dot > 0) {
+            stem = entryName.substring(0, dot);
+        }
+        Path images = typeFolder.resolve(IMAGES);
+        if (!Files.isDirectory(images)) {
+            return null;
+        }
+        for (String ext : IMAGE_EXT) {
+            Path candidate = images.resolve(stem + ext);
+            if (Files.isRegularFile(candidate) && candidate.normalize().startsWith(images.normalize())) {
+                return candidate.getFileName().toString();
+            }
+        }
+        return null;
+    }
+
+    /** Resolves one entry of a listing, refusing anything that escapes the folder. */
+    public Optional<Entry> find(String type, String name) {
+        if (!isPlainName(name)) {
+            return Optional.empty();
+        }
+        return list(type).flatMap(l -> l.entries().stream()
+                .filter(e -> e.name().equals(name))
+                .findFirst());
+    }
+
+    private static boolean isPlainName(String name) {
+        return name != null
+                && !name.isBlank()
+                && !name.startsWith(".")
+                && !name.contains("/")
+                && !name.contains("\\")
+                && !name.equals("..");
+    }
+
+    private static List<Path> readEntries(Path folder) {
+        List<Path> out = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folder)) {
+            for (Path p : stream) {
+                if (!p.getFileName().toString().startsWith(".")) {
+                    out.add(p);
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out;
+    }
+
+    private static long[] sizeAndCount(Path dir) {
+        long size = 0;
+        long count = 0;
+        try (Stream<Path> walk = Files.walk(dir)) {
+            for (Path p : (Iterable<Path>) walk::iterator) {
+                if (Files.isRegularFile(p) && !p.getFileName().toString().startsWith(".")) {
+                    size += size(p);
+                    count++;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new long[]{size, count};
+    }
+
+    private static long size(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException e) {
+            return 0L;
+        }
+    }
+}

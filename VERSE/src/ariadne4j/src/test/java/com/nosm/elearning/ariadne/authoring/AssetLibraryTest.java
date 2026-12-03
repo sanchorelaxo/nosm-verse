@@ -1,0 +1,201 @@
+package com.nosm.elearning.ariadne.authoring;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.nosm.elearning.ariadne.settings.InstanceSettings;
+import com.nosm.elearning.ariadne.settings.SettingsStore;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The library lists one Ariadne asset type folder. Unzipped collections appear
+ * as directories, because the collection name is what an author picks; a type
+ * whose content is a flat set of files (SLObject meshes) lists files instead.
+ * The server decides the mode, not the page.
+ */
+class AssetLibraryTest {
+
+    @TempDir
+    Path root;
+
+    AssetLibrary library;
+
+    @BeforeEach
+    void point_at_the_temp_corpus() {
+        library = new AssetLibrary(storeWith(Map.of()), root.toString());
+    }
+
+    @Test
+    void the_assets_dir_setting_wins_over_the_configured_default() {
+        write("SLTexture/Stored Pack/one.png", 10);
+        write("SLTexture/Other Pack/two.png", 10);
+
+        AssetLibrary from_store = new AssetLibrary(
+                storeWith(Map.of("assetsDir", root.toString())), "/nonexistent");
+
+        assertThat(from_store.list("SLTexture").orElseThrow().entries())
+                .extracting(AssetLibrary.Entry::name)
+                .containsExactly("Other Pack", "Stored Pack");
+    }
+
+    @Test
+    void a_blank_setting_falls_back_to_the_configured_default() {
+        write("SLSound/Bell/bell.wav", 10);
+
+        AssetLibrary blank = new AssetLibrary(storeWith(Map.of("assetsDir", " ")), root.toString());
+
+        assertThat(blank.list("SLSound").orElseThrow().entries())
+                .extracting(AssetLibrary.Entry::name).containsExactly("Bell");
+    }
+
+    @Test
+    void collections_are_listed_by_directory_name_and_loose_files_are_hidden() {
+        write("SLTexture/Pixar Seamless/one.png", 100);
+        write("SLTexture/Pixar Seamless/two.png", 200);
+        write("SLTexture/Wood Pack/three.png", 50);
+        write("SLTexture/loose-pack.zip", 10);
+
+        AssetLibrary.Listing listing = library.list("SLTexture").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("collections");
+        assertThat(listing.entries())
+                .extracting(AssetLibrary.Entry::name)
+                .containsExactly("Pixar Seamless", "Wood Pack");
+    }
+
+    @Test
+    void a_collection_entry_reports_total_size_and_file_count() {
+        write("SLAnimation/Walk Cycle/a.bvh", 100);
+        write("SLAnimation/Walk Cycle/nested/b.bvh", 50);
+
+        AssetLibrary.Entry entry = library.find("SLAnimation", "Walk Cycle").orElseThrow();
+
+        assertThat(entry.size()).isEqualTo(150L);
+        assertThat(entry.files()).isEqualTo(2);
+    }
+
+    @Test
+    void a_flat_type_folder_lists_files_with_their_own_size() {
+        write("SLObject/table.obj", 300);
+        write("SLObject/chair.dae", 40);
+
+        AssetLibrary.Listing listing = library.list("SLObject").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("files");
+        assertThat(listing.entries())
+                .extracting(AssetLibrary.Entry::name)
+                .containsExactly("chair.dae", "table.obj");
+        assertThat(library.find("SLObject", "table.obj").orElseThrow().size()).isEqualTo(300L);
+    }
+
+    @Test
+    void hidden_entries_are_ignored_and_escaping_names_are_rejected() {
+        write("SLTexture/.staging/hidden.png", 10);
+        write("SLTexture/Real/one.png", 10);
+
+        assertThat(library.list("SLTexture").orElseThrow().entries())
+                .extracting(AssetLibrary.Entry::name).containsExactly("Real");
+        assertThat(library.find("SLTexture", "../SLObject")).isEmpty();
+        assertThat(library.find("SLTexture", "Real/one.png")).isEmpty();
+    }
+
+    @Test
+    void an_unknown_or_missing_type_has_no_listing() {
+        assertThat(library.list("NotAType")).isEmpty();
+        assertThat(library.list("../etc")).isEmpty();
+        assertThat(library.list(null)).isEmpty();
+    }
+
+    @Test
+    void an_empty_type_folder_lists_no_entries() {
+        Files.isDirectory(root);
+
+        AssetLibrary.Listing listing = library.list("SLSound").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("files");
+        assertThat(listing.entries()).isEmpty();
+    }
+
+    @Test
+    void the_images_folder_is_not_offered_as_a_collection() {
+        // Every type folder may carry images/, which must never become a pick
+        // entry: SLObject is a flat type and stays a flat type.
+        write("SLObject/gate.dae", 100);
+        write("SLObject/chair.dae", 100);
+        write("SLObject/images/gate.jpg", 900);
+
+        AssetLibrary.Listing listing = library.list("SLObject").orElseThrow();
+
+        assertThat(listing.kind()).isEqualTo("files");
+        assertThat(listing.entries())
+                .extracting(AssetLibrary.Entry::name)
+                .containsExactly("chair.dae", "gate.dae");
+    }
+
+    @Test
+    void a_loose_file_reports_its_matching_preview() {
+        write("SLObject/gate.dae", 100);
+        write("SLObject/chair.dae", 100);
+        write("SLObject/images/gate.jpg", 900);
+
+        assertThat(library.find("SLObject", "gate.dae").orElseThrow().preview())
+                .isEqualTo("gate.jpg");
+        assertThat(library.find("SLObject", "chair.dae").orElseThrow().preview())
+                .isNull();
+    }
+
+    @Test
+    void a_collection_reports_the_preview_named_after_the_directory() {
+        write("SLTexture/Wood Pack/one.png", 10);
+        write("SLTexture/images/Wood Pack.png", 900);
+
+        assertThat(library.find("SLTexture", "Wood Pack").orElseThrow().preview())
+                .isEqualTo("Wood Pack.png");
+    }
+
+    @Test
+    void the_image_lookup_returns_the_file_and_refuses_escapes() {
+        write("SLObject/gate.dae", 100);
+        write("SLObject/images/gate.jpg", 900);
+
+        assertThat(library.image("SLObject", "gate.dae").orElseThrow())
+                .isEqualTo(root.resolve("SLObject/images/gate.jpg"));
+        assertThat(library.image("SLObject", "../../etc/passwd")).isEmpty();
+        assertThat(library.image("NotAType", "gate.dae")).isEmpty();
+        assertThat(library.image("SLObject", "missing.dae")).isEmpty();
+    }
+
+    private static SettingsStore storeWith(Map<String, String> values) {
+        InstanceSettings snapshot = new InstanceSettings(values);
+        return new SettingsStore() {
+            @Override
+            public InstanceSettings load() {
+                return snapshot;
+            }
+
+            @Override
+            public void save(InstanceSettings settings) {
+                throw new UnsupportedOperationException("read-only stub");
+            }
+        };
+    }
+
+    private void write(String relative, int bytes) {
+        Path path = root.resolve(relative);
+        try {
+            Files.createDirectories(path.getParent());
+            Files.write(path, new byte[bytes],
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

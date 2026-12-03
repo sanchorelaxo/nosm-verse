@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -56,6 +58,13 @@ public class SettingsController {
         Optional<String> refusal = SettingsRules.errorFor(key, value);
         if (refusal.isPresent()) {
             return ResponseEntity.status(422).body(errorDocument(422, refusal.get()));
+        }
+        // A path that does not exist would leave the editor picker silently
+        // empty, so refuse it here where the operator can see the reason.
+        if (key.equals("assetsDir") && value != null && !value.isBlank()
+                && !Files.isDirectory(Path.of(value.trim()))) {
+            return ResponseEntity.status(422)
+                    .body(errorDocument(422, "assetsDir folder not found: " + value.trim()));
         }
         Map<String, String> merged = new LinkedHashMap<>(store.load().values());
         merged.put(key, value);

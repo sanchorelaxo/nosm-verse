@@ -220,6 +220,7 @@
         .ql-toolbar.ql-snow { border-radius: 8px 8px 0 0; border-color: #c9d2df; }
         .ql-container.ql-snow { border-radius: 0 0 8px 8px; border-color: #c9d2df; }
         #scenePreview { display: block; max-width: 100%; margin: 0.5rem 0; border-radius: 8px; }
+        #libraryPreview { display: block; max-width: 240px; max-height: 180px; margin: 0.5rem 0; border-radius: 6px; }
 
         /* ============ right pane: three.js preview ============ */
         #threePane {
@@ -449,6 +450,12 @@
                             <span class="lbl">Value</span>
                             <input type="text" id="assetValue" size="40">
                         </label>
+                        <label class="muted">
+                            <span class="lbl">Or pick from the library</span>
+                            <select id="libraryValue"><option value="">Pick an asset</option></select>
+                        </label>
+                        <p id="libraryNote" class="hint"></p>
+                        <img id="libraryPreview" alt="asset preview" class="hidden">
                     </div>
                     <div id="targetFields" class="hidden">
                         <label>
@@ -517,6 +524,12 @@
         const assetType = document.getElementById('assetType');
         const sceneValue = document.getElementById('sceneValue');
         const sceneFields = document.getElementById('sceneFields');
+        const libraryValue = document.getElementById('libraryValue');
+        const libraryNote = document.getElementById('libraryNote');
+        const libraryPreview = document.getElementById('libraryPreview');
+        let libraryType = '';
+        let libraryEntries = [];
+        const assetValue = document.getElementById('assetValue');
         const valueFields = document.getElementById('valueFields');
         const targetFields = document.getElementById('targetFields');
         const scenePreview = document.getElementById('scenePreview');
@@ -1014,6 +1027,48 @@
             }
         }
 
+        // The server decides what a type folder holds: unzipped collections
+        // (show directory names) or loose files (show file names).
+        async function loadLibrary(type) {
+            libraryValue.innerHTML = '<option value="">Pick an asset</option>';
+            libraryNote.textContent = '';
+            libraryType = type || '';
+            libraryEntries = [];
+            libraryPreview.classList.add('hidden');
+            libraryPreview.removeAttribute('src');
+            if (!type) {
+                return;
+            }
+            const res = await fetch(base + '/api/authoring/asset-library?type=' + encodeURIComponent(type));
+            if (!res.ok) {
+                libraryNote.textContent = 'No library folder for ' + type + '. Type the value by hand.';
+                return;
+            }
+            const view = await res.json();
+            libraryEntries = view.entries;
+            const isCollection = view.kind === 'collections';
+            for (const e of view.entries) {
+                const opt = document.createElement('option');
+                opt.value = e.name;
+                opt.textContent = isCollection
+                    ? e.name + ' (' + e.files + ' files)'
+                    : e.name + ' (' + (e.size / 1024).toFixed(1) + ' KB)';
+                opt.title = isCollection ? 'Directory in the ' + type + ' library' : 'File in the ' + type + ' library';
+                if (!e.preview) {
+                    opt.title += ' (no preview image)';
+                }
+                libraryValue.appendChild(opt);
+            }
+            if (view.entries.length === 0) {
+                libraryNote.textContent = 'The ' + view.type + ' folder is empty.';
+            } else {
+                const withPreview = view.entries.filter(e => e.preview).length;
+                libraryNote.textContent = 'Showing ' + (isCollection ? 'collection directories' : 'files')
+                    + ' from ' + view.type + ' (' + view.entries.length + ' entries, '
+                    + withPreview + ' with a preview image).';
+            }
+        }
+
         function onTypeChange() {
             const isScene = assetType.value === 'Scene';
             const isSl = assetType.value === 'SLAnimation'
@@ -1026,6 +1081,7 @@
             valueFields.classList.toggle('hidden', !(isSl || isVpd));
             targetFields.classList.toggle('hidden', !isSl);
             sceneFields.classList.toggle('hidden', !isScene);
+            loadLibrary(isSl || isVpd ? assetType.value : '');
         }
 
         mapSelect.addEventListener('change', () => loadNodes(mapSelect.value));
@@ -1036,6 +1092,21 @@
         publishBtn.addEventListener('click', publish);
         assetType.addEventListener('change', onTypeChange);
         sceneValue.addEventListener('change', refreshScenePreview);
+        libraryValue.addEventListener('change', () => {
+            const name = libraryValue.value;
+            if (name) {
+                assetValue.value = name;
+            }
+            const entry = libraryEntries.find(e => e.name === name);
+            if (entry && entry.preview) {
+                libraryPreview.src = base + '/api/authoring/asset-image?type='
+                    + encodeURIComponent(libraryType) + '&name=' + encodeURIComponent(name);
+                libraryPreview.classList.remove('hidden');
+            } else {
+                libraryPreview.classList.add('hidden');
+                libraryPreview.removeAttribute('src');
+            }
+        });
 
         document.getElementById('assetForm').addEventListener('submit', async (e) => {
             e.preventDefault();

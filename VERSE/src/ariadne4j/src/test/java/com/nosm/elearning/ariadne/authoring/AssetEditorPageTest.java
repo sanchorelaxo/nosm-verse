@@ -49,6 +49,17 @@ class AssetEditorPageTest {
     }
 
     @Test
+    void the_value_field_offers_a_library_picker_that_the_server_labels() throws Exception {
+        mvc.perform(get("/asset-editor.html"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("id=\"libraryValue\"")))
+           .andExpect(content().string(containsString("/api/authoring/asset-library")))
+           .andExpect(content().string(containsString("view.kind === 'collections'")))
+           .andExpect(content().string(containsString("id=\"libraryPreview\"")))
+           .andExpect(content().string(containsString("/api/authoring/asset-image")));
+    }
+
+    @Test
     void serves_the_publish_gear_and_node_link_edit_controls() throws Exception {
         mvc.perform(get("/asset-editor.html"))
            .andExpect(status().isOk())

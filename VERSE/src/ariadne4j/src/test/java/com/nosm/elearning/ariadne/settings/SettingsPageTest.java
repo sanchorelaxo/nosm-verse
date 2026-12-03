@@ -34,4 +34,12 @@ class SettingsPageTest {
            .andExpect(content().string(containsString("id=\"settingsList\"")))
            .andExpect(content().string(containsString("/api/settings")));
     }
+
+    @Test
+    void the_asset_library_folder_is_labelled_for_the_operator() throws Exception {
+        mvc.perform(get("/settings.html"))
+           .andExpect(status().isOk())
+           .andExpect(content().string(containsString("assetsDir: 'Asset library folder'")))
+           .andExpect(content().string(containsString("per asset type")));
+    }
 }

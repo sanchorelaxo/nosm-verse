@@ -47,14 +47,14 @@ class SettingsDefaultsTest {
     }
 
     @Test
-    void the_whitelist_is_eighteen_keys_in_a_stable_order() {
-        assertThat(SettingsDefaults.values()).hasSize(18);
+    void the_whitelist_is_nineteen_keys_in_a_stable_order() {
+        assertThat(SettingsDefaults.values()).hasSize(19);
         assertThat(SettingsDefaults.values().keySet())
             .containsExactly("gShowNodeLabel", "gShowHUD", "gShowObjects", "gShowSession",
                              "gQuickOption", "gQuickStart", "gPIVOTEChannel", "gMediaCh",
                              "gMediaFace", "gMediaLink", "maxOptions", "sessionTtlMinutes",
                              "textImageMode", "textImageWidth", "textImageScale",
-                             "textImageSeconds", "mediaBaseUrl", "oarMaxMb");
+                             "textImageSeconds", "mediaBaseUrl", "oarMaxMb", "assetsDir");
     }
 
     @Test

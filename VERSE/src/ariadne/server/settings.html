@@ -49,6 +49,15 @@
         const INTEGER_KEYS = new Set([
             'gPIVOTEChannel', 'gMediaCh', 'gMediaFace', 'maxOptions', 'sessionTtlMinutes'
         ]);
+        // Human labels for keys whose raw name would not tell an operator what
+        // the field is for. Unlisted keys keep their name.
+        const LABELS = {
+            assetsDir: 'Asset library folder'
+        };
+        const HINTS = {
+            assetsDir: 'Root folder holding one subdirectory per asset type ' +
+                       '(SLTexture, SLObject, ...). Blank keeps the server default.'
+        };
 
         const settingsList = document.getElementById('settingsList');
 
@@ -71,7 +80,10 @@
 
             const k = document.createElement('span');
             k.className = 'key';
-            k.textContent = key;
+            k.textContent = LABELS[key] || key;
+            if (HINTS[key]) {
+                k.title = HINTS[key];
+            }
 
             const control = document.createElement(
                 key in SELECTS ? 'select' : 'input'
