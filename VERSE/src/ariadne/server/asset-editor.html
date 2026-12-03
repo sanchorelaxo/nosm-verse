@@ -431,15 +431,7 @@
                     <label>
                         <span class="lbl">Type</span>
                         <select id="assetType">
-                            <option value="SLAnimation">SLAnimation</option>
-                            <option value="SLSound">SLSound</option>
-                            <option value="SLObject">SLObject</option>
-                            <option value="SLNotecard">SLNotecard</option>
-                            <option value="VPDText">VPDText</option>
-                            <option value="VPDImage">VPDImage</option>
-                            <option value="VPDMedia">VPDMedia</option>
-                            <option value="Scene">Scene</option>
-                            <option value="Bundle">Bundle</option>
+                            <option value="">Loading types...</option>
                         </select>
                     </label>
                     <label>
@@ -525,6 +517,10 @@
         let maxMb = 80;
         let bundles = [];
         let bundleMaxMb = 20;
+        // The corpus types: the SL*/VPD* library folders plus VPDText, Scene and
+        // Bundle. Fetched from the server so the picker, the library lane and the
+        // 3D legend all read one list.
+        let assetTypes = [];
         let maps = [];
         let nodes = [];
         let currentNode = null;
@@ -1127,16 +1123,36 @@
             }
         }
 
+        // The selector is the corpus, not a list kept in this file. Folder-backed
+        // types are marked so an author knows which ones open a library.
+        async function loadAssetTypes() {
+            const res = await fetch(base + '/api/authoring/asset-types');
+            if (!res.ok) {
+                return;
+            }
+            assetTypes = await res.json();
+            assetType.innerHTML = '';
+            for (const t of assetTypes) {
+                const opt = document.createElement('option');
+                opt.value = t.name;
+                opt.textContent = t.hasFolder ? t.name : t.name + ' (no folder)';
+                assetType.appendChild(opt);
+            }
+        }
+
+        // Which lane a type belongs to: SL needs a target, VPD and Scene need
+        // none, Bundle mirrors a Scene. Unknown types fall back to the SL lane.
+        function familyOf(type) {
+            const found = assetTypes.find(t => t.name === type);
+            return found ? found.family : 'SL';
+        }
+
         function onTypeChange() {
-            const isScene = assetType.value === 'Scene';
-            const isBundle = assetType.value === 'Bundle';
-            const isSl = assetType.value === 'SLAnimation'
-                || assetType.value === 'SLSound'
-                || assetType.value === 'SLObject'
-                || assetType.value === 'SLNotecard';
-            const isVpd = assetType.value === 'VPDText'
-                || assetType.value === 'VPDImage'
-                || assetType.value === 'VPDMedia';
+            const family = familyOf(assetType.value);
+            const isScene = family === 'scene';
+            const isBundle = family === 'bundle';
+            const isSl = family === 'SL';
+            const isVpd = family === 'VPD';
             valueFields.classList.toggle('hidden', !(isSl || isVpd));
             targetFields.classList.toggle('hidden', !isSl);
             sceneFields.classList.toggle('hidden', !isScene);
@@ -1205,7 +1221,7 @@
         });
 
         loadMaps();
-        Promise.all([loadScenes(), loadBundles()]).then(onTypeChange);
+        Promise.all([loadAssetTypes(), loadScenes(), loadBundles()]).then(onTypeChange);
     </script>
     <script type="module" src="tree3d.js"></script>
 </body>
